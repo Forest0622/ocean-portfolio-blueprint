@@ -1,0 +1,419 @@
+name: Build Deep Bridge App (4 Platforms)
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish GitHub Release with latest.json & altstore-source.json"
+        required: false
+        type: boolean
+        default: false
+      release_tag:
+        description: "Optional tag name when publishing via workflow_dispatch (e.g. bridge-v0.2.0)"
+        required: false
+        type: string
+        default: ""
+  push:
+    tags:
+      - "bridge-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: macOS (.dmg + updater)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: apps/deep-bridge
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/deep-bridge/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/deep-bridge/src-tauri
+
+      - run: npm ci
+
+      - name: Build Apple Silicon DMG & Updater Archive
+        env:
+          BRIDGE_APP_KEY: ${{ secrets.BRIDGE_APP_KEY }}
+          REQUIRE_BRIDGE_APP_KEY: "1"
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          npx tauri build --bundles app,dmg --target aarch64-apple-darwin
+          mkdir -p out-macos
+          DMG_FILE=$(find src-tauri/target/aarch64-apple-darwin/release/bundle/dmg -name "*.dmg" | head -n 1)
+          TAR_FILE=$(find src-tauri/target/aarch64-apple-darwin/release/bundle/macos -name "*.app.tar.gz" | head -n 1)
+          SIG_FILE=$(find src-tauri/target/aarch64-apple-darwin/release/bundle/macos -name "*.app.tar.gz.sig" | head -n 1)
+          [ -n "$DMG_FILE" ] && cp "$DMG_FILE" out-macos/Deep-Bridge-macos-arm64.dmg
+          [ -n "$TAR_FILE" ] && cp "$TAR_FILE" out-macos/Deep-Bridge-macos-arm64.app.tar.gz
+          [ -n "$SIG_FILE" ] && cp "$SIG_FILE" out-macos/Deep-Bridge-macos-arm64.app.tar.gz.sig
+          ls -lh out-macos
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deep-bridge-macos
+          path: apps/deep-bridge/out-macos/*
+
+  build-windows:
+    name: Windows (.exe / .msi + updater)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/deep-bridge
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/deep-bridge/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/deep-bridge/src-tauri
+
+      - run: npm ci
+
+      - name: Build NSIS (.exe) & MSI (.msi) + Updater Signature
+        env:
+          BRIDGE_APP_KEY: ${{ secrets.BRIDGE_APP_KEY }}
+          REQUIRE_BRIDGE_APP_KEY: "1"
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          npx tauri build --bundles nsis,msi
+          New-Item -ItemType Directory -Force -Path out-windows | Out-Null
+          $exe = Get-ChildItem -Path src-tauri/target/release/bundle/nsis -Filter "*.exe" | Select-Object -First 1
+          $exeSig = Get-ChildItem -Path src-tauri/target/release/bundle/nsis -Filter "*.exe.sig" | Select-Object -First 1
+          $msi = Get-ChildItem -Path src-tauri/target/release/bundle/msi -Filter "*.msi" | Select-Object -First 1
+          if ($exe) { Copy-Item $exe.FullName out-windows/Deep-Bridge-windows-x64-setup.exe }
+          if ($exeSig) { Copy-Item $exeSig.FullName out-windows/Deep-Bridge-windows-x64-setup.exe.sig }
+          if ($msi) { Copy-Item $msi.FullName out-windows/Deep-Bridge-windows-x64.msi }
+          Get-ChildItem out-windows
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deep-bridge-windows
+          path: apps/deep-bridge/out-windows/*
+
+  build-android:
+    name: Android (.apk)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/deep-bridge
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/deep-bridge/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Install Android SDK Platforms & NDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager | sort -V | tail -n 1)
+          (yes || true) | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_HOME=$SDK_ROOT" >> $GITHUB_ENV
+          echo "NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> $GITHUB_ENV
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/deep-bridge/src-tauri
+
+      - run: npm ci
+
+      - name: Initialize, Patch Updater Bridge & Build Android APK
+        env:
+          BRIDGE_APP_KEY: ${{ secrets.BRIDGE_APP_KEY }}
+          REQUIRE_BRIDGE_APP_KEY: "1"
+        run: |
+          npx tauri android init --ci
+          npx tauri icon app-icon.png
+          sed -i 's/#FFFFFF/#052642/gi' src-tauri/gen/android/app/src/main/res/values/ic_launcher_background.xml || true
+          node scripts/patch-android-updater.mjs
+          npx tauri android build --apk --target aarch64
+
+      - name: Sign APK with Persistent Release Keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p out-apk
+          RAW_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          if [ -z "$RAW_APK" ]; then
+            echo "No APK generated"
+            exit 1
+          fi
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "ERROR: Persistent Android keystore secrets are missing"
+            exit 1
+          fi
+          trap 'rm -f release-keystore.jks out-apk/aligned.apk' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > release-keystore.jks
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+          "$BUILD_TOOLS_DIR/zipalign" -p -f 4 "$RAW_APK" out-apk/aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks release-keystore.jks \
+            --ks-key-alias "${ANDROID_KEY_ALIAS:-deepbridge}" \
+            --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" \
+            --key-pass "env:ANDROID_KEY_PASSWORD" \
+            --out out-apk/Deep-Bridge-android-arm64.apk \
+            out-apk/aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify out-apk/Deep-Bridge-android-arm64.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deep-bridge-android
+          path: apps/deep-bridge/out-apk/Deep-Bridge-android-arm64.apk
+
+  build-ios:
+    name: iOS (unsigned .ipa)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: apps/deep-bridge
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/deep-bridge/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/deep-bridge/src-tauri
+
+      - run: npm ci
+
+      - name: Initialize iOS Project & Build Unsigned IPA
+        env:
+          BRIDGE_APP_KEY: ${{ secrets.BRIDGE_APP_KEY }}
+          REQUIRE_BRIDGE_APP_KEY: "1"
+        run: |
+          if [ -z "$BRIDGE_APP_KEY" ]; then
+            echo "ERROR: BRIDGE_APP_KEY secret is empty"
+            exit 1
+          fi
+          trap 'rm -f src-tauri/.bridge-app-key' EXIT
+          printf '%s' "$BRIDGE_APP_KEY" > src-tauri/.bridge-app-key
+
+          npx tauri ios init --ci
+          npx tauri icon app-icon.png
+          npx tauri ios build --no-sign --archive-only --ci --target aarch64
+          APP_PATH=$(find src-tauri/gen/apple "$HOME/Library/Developer/Xcode/Archives" -path "*/Products/Applications/*.app" -type d 2>/dev/null | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "No .app found inside xcarchive"
+            find src-tauri/gen/apple -maxdepth 5
+            exit 1
+          fi
+          IOS_BIN=$(find "$APP_PATH" -maxdepth 1 -type f -perm +111 | head -n 1)
+          if [ -z "$IOS_BIN" ] || ! strings "$IOS_BIN" | grep -Fq "/api/admin/device-gate" || ! strings "$IOS_BIN" | grep -Fq "$BRIDGE_APP_KEY"; then
+            echo "ERROR: BRIDGE_APP_KEY was not embedded into iOS binary!"
+            exit 1
+          fi
+          mkdir -p out-ipa/Payload
+          cp -R "$APP_PATH" out-ipa/Payload/
+          (cd out-ipa && zip -r Deep-Bridge-iOS-unsigned.ipa Payload)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deep-bridge-ios
+          path: apps/deep-bridge/out-ipa/Deep-Bridge-iOS-unsigned.ipa
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-macos, build-windows, build-android, build-ios]
+    if: startsWith(github.ref, 'refs/tags/bridge-v') || inputs.publish_release == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Generate latest.json and altstore-source.json
+        id: meta
+        run: |
+          node - <<'EOF'
+          const fs = require("node:fs");
+          const crypto = require("node:crypto");
+          const path = require("node:path");
+
+          const pkg = JSON.parse(fs.readFileSync("apps/deep-bridge/package.json", "utf8"));
+          const version = pkg.version;
+          const refName = process.env.GITHUB_REF_NAME || "";
+          const inputTag = (process.env.INPUT_RELEASE_TAG || "").trim();
+          const tag = refName.startsWith("bridge-v")
+            ? refName
+            : (inputTag || `bridge-v${version}`);
+          const repo = process.env.GITHUB_REPOSITORY || "Forest0622/portfolio";
+          const dlBase = `https://github.com/${repo}/releases/download/${tag}`;
+          const pubDate = new Date().toISOString();
+
+          function readSig(p) {
+            return fs.existsSync(p) ? fs.readFileSync(p, "utf8").trim() : "";
+          }
+          function fileInfo(p) {
+            if (!fs.existsSync(p)) return null;
+            const buf = fs.readFileSync(p);
+            return {
+              size: buf.length,
+              sha256: crypto.createHash("sha256").update(buf).digest("hex"),
+            };
+          }
+
+          const macSig = readSig("artifacts/deep-bridge-macos/Deep-Bridge-macos-arm64.app.tar.gz.sig");
+          const winSig = readSig("artifacts/deep-bridge-windows/Deep-Bridge-windows-x64-setup.exe.sig");
+          const androidInfo = fileInfo("artifacts/deep-bridge-android/Deep-Bridge-android-arm64.apk");
+          const iosInfo = fileInfo("artifacts/deep-bridge-ios/Deep-Bridge-iOS-unsigned.ipa");
+
+          const notes = [
+            `Deep Bridge v${version} 跨端更新：`,
+            "- 客户端专属密码安全中心（支持已登录改密、6 位验证码重置与紧急恢复密钥重置，修改后自动下线全部旧会话）",
+            "- 四端应用内版本检查与更新体系（macOS/Windows 验签自动更新重启、Android 固定签名应用内覆盖安装、iOS 发布页与 SideStore/AltStore 源订阅）",
+            "- 零残留自动清理机制：每次升级与启动自动清除旧版安装包与临时更新缓存",
+          ].join("\n");
+
+          const platforms = {};
+          if (macSig) {
+            platforms["darwin-aarch64"] = {
+              signature: macSig,
+              url: `${dlBase}/Deep-Bridge-macos-arm64.app.tar.gz`,
+            };
+          }
+          if (winSig) {
+            platforms["windows-x86_64"] = {
+              signature: winSig,
+              url: `${dlBase}/Deep-Bridge-windows-x64-setup.exe`,
+            };
+          }
+
+          const latestJson = {
+            version,
+            notes,
+            pub_date: pubDate,
+            platforms,
+            deep_bridge: {
+              tag,
+              releaseUrl: `https://github.com/${repo}/releases/tag/${tag}`,
+              platforms: {
+                macos: {
+                  url: `${dlBase}/Deep-Bridge-macos-arm64.app.tar.gz`,
+                  dmgUrl: `${dlBase}/Deep-Bridge-macos-arm64.dmg`,
+                  signature: macSig || undefined,
+                },
+                windows: {
+                  url: `${dlBase}/Deep-Bridge-windows-x64-setup.exe`,
+                  installerUrl: `${dlBase}/Deep-Bridge-windows-x64-setup.exe`,
+                  signature: winSig || undefined,
+                },
+                android: androidInfo
+                  ? {
+                      url: `${dlBase}/Deep-Bridge-android-arm64.apk`,
+                      sha256: androidInfo.sha256,
+                      size: androidInfo.size,
+                    }
+                  : undefined,
+                ios: iosInfo
+                  ? {
+                      url: `${dlBase}/Deep-Bridge-iOS-unsigned.ipa`,
+                      sha256: iosInfo.sha256,
+                      size: iosInfo.size,
+                      altstoreSourceUrl: `https://github.com/${repo}/releases/latest/download/altstore-source.json`,
+                    }
+                  : undefined,
+              },
+            },
+          };
+
+          const altstoreSource = {
+            name: "Deep Bridge",
+            identifier: "dev.example.deepbridge.source",
+            subtitle: "Deep Bridge控制台官方无线更新源",
+            description: "用于 SideStore / AltStore 订阅更新 Deep Bridge iOS 客户端。",
+            iconURL: "https://raw.githubusercontent.com/YOUR_ORG/YOUR_PRIVATE_REPO/main/apps/deep-bridge/app-icon.png",
+            website: "https://your-domain.com",
+            tintColor: "#0EA5E9",
+            apps: [
+              {
+                name: "Deep Bridge",
+                bundleIdentifier: "dev.example.deepbridge",
+                developerName: "Your Name",
+                subtitle: "Deep Bridge移动控制台",
+                localizedDescription: notes,
+                iconURL: "https://raw.githubusercontent.com/YOUR_ORG/YOUR_PRIVATE_REPO/main/apps/deep-bridge/app-icon.png",
+                tintColor: "#0EA5E9",
+                versions: [
+                  {
+                    version,
+                    date: pubDate,
+                    localizedDescription: notes,
+                    downloadURL: `${dlBase}/Deep-Bridge-iOS-unsigned.ipa`,
+                    size: iosInfo ? iosInfo.size : 0,
+                    minOSVersion: "15.0",
+                  },
+                ],
+              },
+            ],
+          };
+
+          fs.mkdirSync("release-meta", { recursive: true });
+          fs.writeFileSync("release-meta/latest.json", JSON.stringify(latestJson, null, 2));
+          fs.writeFileSync("release-meta/altstore-source.json", JSON.stringify(altstoreSource, null, 2));
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `tag=${tag}\nversion=${version}\n`);
+          EOF
+        env:
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Deep Bridge v${{ steps.meta.outputs.version }}
+          generate_release_notes: true
+          files: |
+            artifacts/deep-bridge-macos/*
+            artifacts/deep-bridge-windows/*
+            artifacts/deep-bridge-android/*
+            artifacts/deep-bridge-ios/*
+            release-meta/latest.json
+            release-meta/altstore-source.json
