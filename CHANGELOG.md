@@ -4,9 +4,19 @@
 
 ---
 
-## [Unreleased] — 2026-12-13 ~ 2026-12-14
+## [2026-12-16] — Apple Native SwiftUI 控制台、云端 AI 隔离重构与死代码清理
 
-### Deep Bridge 液态玻璃 5-Tab 重塑与交互升级
+### 原生苹果端 SwiftUI 全功能控制台（`apps/apple-native/`）
+- **Swift 6 Multiplatform 原生实现**：落地 iOS 26/27 & macOS 26/27 原生 SwiftUI 控制台（20 个 Swift 文件，~10.6K 行），启用苹果系统级 `.glassEffect()` / `GlassEffectContainer`、iPhone 悬浮液态玻璃底栏、macOS 透明侧栏、Apple Keychain 密钥托管、Face ID / Touch ID 解锁与 Swift Charts 7 日 AI 统计图表（`9b4fb42`、`24ed32d`）。
+- **100% 功能对等与深度体验**：统一 iOS 深海表单卡片，完整对齐知识库规范分类排序、5 分钟最近编辑置顶、3-Tab AI 整理器与 Deep-Link 聚焦（`74402d8`）。
+
+### 云端 AI 引擎隔离重构与代码仓大扫除
+- **云端 AI 与本机 Ollama 彻底隔离**：统一 Web 与 Apple Native 为 7 项官方云端预设（OpenAI / Anthropic / Gemini / DeepSeek / MiniMax / 阿里云百炼 / 自定义），新增按服务商独立加密密钥（`providerKeysEncrypted`）、`/api/admin/ai` `action: "models"` 模型自动发现与「保存前测试通过」门禁（`c38adfa`、`5fc97ae`）。
+- **清理 19 个无用历史文件（-6,435 行）**：彻底删除遗留 `src/config/site.ts`、5 个 Next.js 模板 SVG、`SlideCommit.css` 及 `src/components/liquid-glass/` 下 12 个未被引用的死组件（`966830c`）。
+
+---
+
+## [2026-12-13 ~ 2026-12-14] — Deep Bridge 液态玻璃 5-Tab 重塑与交互升级
 - **WebGL2 Liquid Glass 光学组件体系**：引入 `@ui-sdk/core` / `@ui-sdk/react`，构建 `src/components/liquid-glass/` 折射组件库，并升级联系表单 `SlideCommit` 与后台关键交互控件（`87f4918`）。
 - **5-Tab 深海单色后台重构**：采用 Deep-Ocean Apple Weather iOS 27 美学与 45° 镜面高光光学描边，落地 5-Tab 架构（`overview` / `messages` / `knowledge` / `content` / `settings`）、`SettingsHubTab` 设置中心、Clear/Tinted 实时通透度预览、统一单顶栏、克制胶囊 Toast、`AdminActionMenu` 深海下拉菜单与 4 平台自适应（`9cc5d37`、`1725c0e`、`7748ba6`、`f82e3b4`）。
 - **AI `/` 斜杠技能菜单**：新增 `ChatSlashMenu.tsx` 与扩展 `chatCommands.ts`，支持键盘导航呼出 `/` 斜杠技能与自然语言指令，补充 10 条单元测试使 Vitest 总计达 59 条（`54259a4`）。

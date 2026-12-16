@@ -8,7 +8,7 @@
 
 - **线上优先用 CMS，固化回退改源码**：运行态内容由 `src/lib/site-content.ts` 导出的 `DEFAULT_SITE_CONTENT` 作为基线，与 `/admin` 后台保存的覆盖层通过 `mergeSiteContent()` 深度合并输出。
 - **版本与预览保障**：通过 `/admin` →「04 文案 CMS」编辑支持 **15 分钟签名草稿预览（`/preview`）** 与 **近 20 版一键回滚**（详见 [DEVELOPMENT.md 第 11 章](./DEVELOPMENT.md#11-deep-bridge-后台管理系统-admin)）。
-- **历史快照提示**：`src/config/site.ts` 仅保留早期静态快照参考，日常文案更新请统一操作 `/admin` CMS 或 `src/lib/site-content.ts`。
+- **唯一源码真源**：旧版静态快照 `src/config/site.ts` 已彻底清理，日常文案更新请统一操作 `/admin` CMS 或 `src/lib/site-content.ts`。
 
 ---
 

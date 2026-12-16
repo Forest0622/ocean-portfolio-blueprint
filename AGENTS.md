@@ -1,6 +1,6 @@
 # AGENTS.md — AI 协同全栈开发规范模板
 
-本文件是 **Caelsen Portfolio & Deep Bridge** 实战沉淀出的精简 AI 编程助手协作手册模板（严格控制在百行以内），适合作为 Next.js 16 + React 19 + Tauri v2 项目的根目录 `AGENTS.md` 参考基线。
+本文件是 **Caelsen Portfolio & Deep Bridge** 实战沉淀出的精简 AI 编程助手协作手册模板（严格控制在百行以内），适合作为 Next.js 16 + React 19 + SwiftUI + Tauri v2 全栈多端项目的根目录 `AGENTS.md` 参考基线。
 
 ## 1. 标准质量门禁命令（推荐接入 `package.json`）
 
@@ -36,7 +36,8 @@
 | 蓝图总览与模块地图 | [`README.md`](./README.md) |
 | 全栈架构、API、安全、AI 与四端客户端深度实现 | [`docs/DEVELOPMENT.md`](./docs/DEVELOPMENT.md) |
 | 视觉 Token、液态玻璃层级与响应式断点 | [`docs/DESIGN_SYSTEM.md`](./docs/DESIGN_SYSTEM.md) |
-| 5 项核心架构选型权衡（ADR） | [`docs/DECISIONS.md`](./docs/DECISIONS.md) |
+| 6 项核心架构选型权衡（ADR） | [`docs/DECISIONS.md`](./docs/DECISIONS.md) |
 | CMS / 知识库 Schema 与内容维护 SOP | [`docs/CONTENT_GUIDE.md`](./docs/CONTENT_GUIDE.md) |
 | 提示词工程模板与 AI 协同方法论 | [`prompts/`](./prompts) |
-| 非涉密前后端与 Tauri 客户端参考源码 | [`blueprints/`](./blueprints) |
+| 非涉密前后端、Apple Native 与 Tauri 客户端参考源码 | [`blueprints/`](./blueprints) |
+| 海洋深度原始样片与 FFmpeg 处理示例 | [`examples/cinema-raw/README.md`](./examples/cinema-raw/README.md) |

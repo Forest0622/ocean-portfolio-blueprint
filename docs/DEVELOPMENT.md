@@ -1,8 +1,8 @@
 # Caelsen Portfolio & Deep Bridge 全栈开发技术文档
 
-> **文档定位**：本文档面向二次开发者、架构评审者与项目维护者，完整解析本项目的**企业级全栈架构、前端视觉与物理动效引擎、音视频与歌词同步管线、五级安全护盾与响应漏斗 AI 引擎、全栈 27 接口设计、Stealth 404 隐身门禁与 RBAC/TOTP 鉴权体系、PostgreSQL + Redis + 本地 JSON 三模持久化、Deep Bridge CMS 后台、Tauri v2 四端原生客户端、可观测性巡检及自动化测试 CI/CD 规范**。
+> **文档定位**：本文档面向二次开发者、架构评审者与项目维护者，完整解析本项目的**企业级全栈架构、前端视觉与物理动效引擎、音视频与歌词同步管线、五级安全护盾与响应漏斗 AI 引擎、全栈 27 接口设计、Stealth 404 隐身门禁与 RBAC/TOTP 鉴权体系、PostgreSQL + Redis + 本地 JSON 三模持久化、Deep Bridge CMS 后台、Apple Native SwiftUI & Tauri v2 跨端原生客户端、可观测性巡检及自动化测试 CI/CD 规范**。
 >
-> **项目版本**：Web `0.1.0` ｜ Deep Bridge App `0.2.0` (Tauri v2) ｜ **技术底座**：Next.js `16.4.6` (App Router + Turbopack + Cache Components) · React `19.3.0` · TypeScript `5` · Tailwind CSS `4.3.3` · PostgreSQL + Drizzle ORM `0.45.4` · Vitest `3.2.7` · Playwright `1.65.2` · Rust / Tauri `2.5`
+> **项目版本**：Web `0.1.0` ｜ Deep Bridge Apple Native (`Swift 6` / SwiftUI Multiplatform) & Tauri v2 `0.2.0` ｜ **技术底座**：Next.js `16.4.6` (App Router + Turbopack + Cache Components) · React `19.3.0` · TypeScript `5` · Tailwind CSS `4.3.3` · PostgreSQL + Drizzle ORM `0.45.4` · Vitest `3.2.7` · Playwright `1.65.2` · Swift 6 / Rust Tauri `2.5`
 
 ---
 
@@ -19,7 +19,7 @@
 9. [全栈后端 API 接口全景参考](#9-全栈后端-api-接口全景参考)
 10. [安全体系、RBAC/TOTP 鉴权与三模持久化架构](#10-安全体系rbactotp-鉴权与三模持久化架构)
 11. [Deep Bridge 后台管理系统 (`/admin`)](#11-deep-bridge-后台管理系统-admin)
-12. [Deep Bridge 跨端原生客户端（Tauri v2 · 4 平台）与发布更新管线](#12-deep-bridge-跨端原生客户端tauri-v2--4-平台与发布更新管线)
+12. [Deep Bridge 跨端原生客户端（Apple SwiftUI & Tauri v2）与发布更新管线](#12-deep-bridge-跨端原生客户端apple-swiftui--tauri-v2与发布更新管线)
 13. [视觉设计系统、前端 Token 化与性能优化](#13-视觉设计系统前端-token-化与性能优化)
 14. [可观测性、健康巡检、自动化测试与 CI/CD 质量门禁](#14-可观测性健康巡检自动化测试与-cicd-质量门禁)
 15. [本地开发、环境配置、部署与扩展指南](#15-本地开发环境配置部署与扩展指南)
@@ -49,7 +49,7 @@
 - **阳光透彻的海洋玻璃态（Luminous Marine Glass）**：避免沉闷纯黑，使用 `rgba(4, 28, 48, ...)` 搭配冰蓝/暖金高光与 `backdrop-filter: blur(18-24px) saturate(135-155%)`。
 - **事件驱动、零空转高频动画**：所有 60/120fps 驱动（3 段 72/48 帧共享 Canvas 擦洗、水线折射、过渡跑道字幕显隐、深度表盘数字与进度条、3D 环幕物理旋转、音乐播放进度时钟）均通过 `useRef` + 事件订阅（静止时零空转 rAF）直接操作 DOM / Canvas，严格隔离 React 状态树。
 - **开箱即用与优雅降级（Graceful Degradation）**：
-  - **AI 5-Tier 安全与混合记忆响应漏斗**：Tier 0 反混淆内容安全护盾（0 Token）→ Tier 1 本地 36 条知识库直出（0 Token）→ Tier 2 Redis 语义 Q&A 缓存（2-gram Dice+Overlap，0 Token，热点自动扩写同义词）→ Tier 3 云端大模型 + Top-4 RAG 注入 → Tier 4 内置规则兜底引擎；
+  - **AI 5-Tier 安全与混合记忆响应漏斗**：Tier 0 反混淆内容安全护盾（0 Token）→ Tier 1 本地 47 条知识库直出（0 Token）→ Tier 2 Redis 语义 Q&A 缓存（2-gram Dice+Overlap，0 Token，热点自动扩写同义词）→ Tier 3 云端大模型 + Top-4 RAG 注入 → Tier 4 内置规则兜底引擎；
   - **视觉资源分阶段懒加载**：仅首屏破浪序列（`dive-frames`）在挂载时立即解码，中层鱼群（`descent-frames`）与深海鲸鱼（`abyss-frames`）在访客接近时按序提前预加载，兼顾首屏秒开与全程 0.0px 无缝衔接；
   - **三模存储自动降级**：**PostgreSQL (`DATABASE_URL`) → Upstash Redis → 本地 `.local-bridge-store.json`（互斥锁 + 临时文件原子写）**逐级无缝回退；
   - **企业级可靠性基线**：20 分钟级站点健康巡检与 09:00 每日简报、30 天软删除回收站、结构化审计日志与 11 类操作一键还原、每周日自动脱敏全量备份；
@@ -76,7 +76,7 @@
 | **WebGL2 液态玻璃** | `@ui-sdk/core` + `@ui-sdk/react` | `0.1.0-beta.13` | 底层 WebGL2 光学折射引擎，驱动 `src/components/liquid-glass/` 与 `SlideCommit` / 后台液态玻璃控件 |
 | **图标库** | `lucide-react` | `^1.86.0` | 全站及后台 UI 线性图标 |
 | **测试与质量** | `vitest` + `@vitest/coverage-v8` + `@playwright/test` + `eslint` | `^3.2.7` / `^1.65.2` / `^9` | 59 条 Vitest 单测/集成测试（10 套件）、Playwright 冒烟测试、ESLint 9 Flat Config |
-| **跨端原生客户端** | `@tauri-apps/api` / `cli` + Rust (`tauri` v2 / `reqwest` / `sha2`) | `^2.5.0` / Vite `^6.2.0` | `apps/deep-bridge/` 独立子工程，构建 macOS / Windows / Android / iOS 四端 Deep Bridge 原生管理客户端 |
+| **跨端原生客户端** | Swift 6 (`SwiftUI` / `Swift Charts` / `Keychain` / `LocalAuthentication`) & `@tauri-apps/api` + Rust (`tauri` v2 / `reqwest` / `sha2`) | Xcode 26/27 & Tauri `^2.5.0` | `apps/apple-native/`（原生 iOS/macOS SwiftUI 全功能控制台）与 `apps/deep-bridge/`（Tauri v2 四端客户端）双线并行 |
 
 > **工程质量脚本**：`package.json` 提供 `lint`、`typecheck`（`next typegen && tsc --noEmit`，确保干净 CI 环境下 `LayoutProps` 等生成类型可解析）、`test`、`test:coverage`、`test:e2e`、`check:all`（串联 `lint && typecheck && test && build`）、`db:migrate-legacy`（手动执行 Redis → Postgres 迁移）及 `bridge:dev`/`bridge:build`。
 
@@ -164,6 +164,12 @@ portfolio/
 │   ├── web-ci.yml                     # Web 主站自动化质量门禁（Lint → Typecheck → Vitest → Build）
 │   └── build-deep-bridge-app.yml      # GitHub Actions 4 平台（macOS/Win/Android/iOS）自动构建与 Release 发布
 ├── apps/
+│   ├── apple-native/                  # Deep Bridge 原生苹果端客户端 (Swift 6 + SwiftUI Multiplatform, 20 文件 ~10.6K 行)
+│   │   ├── DeepBridge.xcodeproj/      # Xcode 多平台工程（iOS 26/27 & macOS 26/27）
+│   │   ├── Sources/App/               # DeepBridgeApp、AppStore、RootShellView、AuthGateView、CommandPaletteSheet
+│   │   ├── Sources/Core/              # BridgeAPIClient、KeychainStore、BiometricLock、LocalOllamaClient、DeepOceanTheme
+│   │   ├── Sources/Models/            # AdminModels（全量 Codable 后端接口契约）
+│   │   └── Sources/Features/          # 5 大模块 100% 功能对等（Overview/Messages/Knowledge/Content/Settings）
 │   └── deep-bridge/                   # Deep Bridge 跨端原生客户端 (Tauri v2 + Vite 6 + Rust, v0.2.0)
 │       ├── index.html & src/main.ts   # macOS 多服务器启动台 / Win·Android·iOS 直连健康检查引导页
 │       ├── scripts/patch-android-updater.mjs # Android FileProvider + MainActivity 覆盖安装桥接补丁
@@ -208,10 +214,8 @@ portfolio/
 │       │   └── portrait/              # 01-surface..04-abyss.webp (444 KB)
 │       └── raw/                       # 原始未切帧视频母带（24 MB，建议生产部署前排除）
 ├── src/
-│   ├── config/
-│   │   └── site.ts                    # 静态站点基础配置快照与 Locale 类型
 │   ├── data/
-│   │   └── knowledge-base.json        # AI 数字分身默认知识库（36 条 / 11 大分类，含多变体回复）
+│   │   └── knowledge-base.json        # AI 数字分身默认知识库（47 条 / 11 大分类，含多变体回复）
 │   ├── lib/
 │   │   ├── site-content.ts            # 全站 CMS 数据模型、DEFAULT_SITE_CONTENT 与 deepMerge
 │   │   ├── knowledge.ts               # 知识库检索、IDF/BM25-lite 评分、5 大防劫持护栏、规范分类排序与缓存匹配
@@ -330,13 +334,13 @@ portfolio/
 │       │   ├── ReefLabSection.tsx     # 1180m-1450m AI 对话窗口（含 0-Token 指令/斜杠菜单/签名历史）与极客终端
 │       │   ├── ChatSlashMenu.tsx      # AI 对话框 `/` 斜杠技能与快捷指令浮层菜单
 │       │   └── SeabedSanctuarySection.tsx # 1800m-2000m NOW/Off-Duty/联系表单/数字名片
-│       ├── liquid-glass/              # WebGL2 液态玻璃光学折射引擎与组件集（engine/layer/button/tabs/slide-to-confirm 等）
+│       ├── liquid-glass/              # WebGL2 液态玻璃核心折射引擎与活跃组件集（已清理 12 个未使用死组件）
 │       ├── ui/
 │       │   ├── BrandIcons.tsx         # GitHub / Bilibili / WeChat / Steam 定制 SVG 图标
 │       │   ├── CircularCarousel.tsx/.css # 独立物理引擎 3D 圆柱环幕与数字滚轮组件
-│       │   └── SlideCommit.tsx/.css   # 基于 WebGL2 GlassSlideToConfirm 封装的液态玻璃滑动确认控件
+│       │   └── SlideCommit.tsx        # 基于 WebGL2 GlassSlideToConfirm 封装的液态玻璃滑动确认控件
 │       └── admin/
-│           ├── types.ts               # 后台类型定义（5-Tab AdminTab）、8 个 AI 服务商预设、6 个 Webhook 预设
+│           ├── types.ts               # 后台类型定义（5-Tab AdminTab）、7 个官方云端 AI 服务商预设、6 个 Webhook 预设
 │           ├── AdminBridgeApp.tsx     # 后台主框架（AppearanceProvider、ReauthProvider、统一顶栏、5 Tab、胶囊 Toast）
 │           ├── AdminAppearanceContext.tsx # Clear/Tinted 液态玻璃模式与 0-100 折射强度持久化上下文
 │           ├── MobileLiquidDock.tsx   # iOS 26/27 滑动水滴液态玻璃 5-Tab 移动底栏
@@ -628,7 +632,7 @@ flowchart TB
 
 ## 8. AI 数字分身五级漏斗、安全审核、知识库与自动整理引擎
 
-为了在提供真实大模型对话智能的同时实现**内容安全合规、防伪造上下文注入、极低 Token 消耗、毫秒级响应与严格隐私保护**，项目构建了一套完整的 **5-Tier 安全护盾与混合记忆响应漏斗 + 36 条本地知识库 + Redis 模糊匹配缓存（含热点自动同义词扩展）+ AI 构建/本地 Ollama/每日增量整理 + AI 成本估算引擎**。
+为了在提供真实大模型对话智能的同时实现**内容安全合规、防伪造上下文注入、极低 Token 消耗、毫秒级响应与严格隐私保护**，项目构建了一套完整的 **5-Tier 安全护盾与混合记忆响应漏斗 + 47 条本地知识库 + Redis 模糊匹配缓存（含热点自动同义词扩展）+ AI 构建/本地 Ollama/每日增量整理 + AI 成本估算引擎**。
 
 ### 8.1 5-Tier 安全护盾与混合记忆响应漏斗（`src/app/api/chat/route.ts`）
 
@@ -663,8 +667,8 @@ flowchart TD
   - 内置隐私探询兜底拦截 → 若 `topRagMatch.score >= 0.45` 直接返回对应知识库正文 → 按技术/项目/硬件/娱乐/联系关键词路由至结构化本地模板回复。
 
 ### 8.2 知识库语料体系与抽象提示词设计规范（`src/data/knowledge-base.json`）
-- **36 条精选知识（11 大分类）**：
-  - `日常寒暄` (8)、`AI工作流` (5)、`个人故事` (4)、`硬件项目` (4)、`开源工具` (4)、`社交与边界` (4)、`技术栈` (2)、`装备与审美` (2)、`比赛与规划` (1)、`性格与生活` (1)、`联系方式` (1)。
+- **47 条精选知识（11 大分类）**：
+  - `日常寒暄` (8)、`个人故事` (6)、`AI工作流` (5)、`硬件项目` (4)、`开源工具` (4)、`装备与审美` (4)、`比赛与规划` (4)、`性格与生活` (4)、`社交与边界` (4)、`技术栈` (2)、`联系方式` (2)。
 - **多变体回复与防重复彩蛋**：其中 8 条高频条目配置了 `variantsZh` / `variantsEn` 数组及 `repeatReplyZh` / `repeatReplyEn` 重复追问提示语。
 - **System Prompt 工程约束规范（`DEFAULT_SYSTEM_PROMPT`）**：
   - **第三人称数字分身视角约束**：严格限定模型以第三人称「站长 AI 分身」口吻与访客交流，禁止以第一人称直接扮演站长本人或越权作出承诺；
@@ -776,7 +780,7 @@ flowchart LR
 | `/api/admin/content` | `PUT` / `DELETE` | `owner` 专用：校验深度合并全站 `SiteContent`，保存后自动生成文案版本快照、记录审计并失效首页缓存 |
 | `/api/admin/content/versions` | `GET` / `POST` | `GET`：拉取近 20 版文案历史与草稿状态；`POST` 支持 `save_draft`（生成 15 分钟 `/preview?token=...`）、`publish_draft`（草稿上线）与 `rollback`（回滚指定历史版本） |
 | `/api/admin/trash` | `GET` / `POST` / `DELETE` | **30 天软删除回收站**：`GET` 列出已软删的留言/KB/缓存；`POST` 批量恢复；`DELETE` 彻底清除指定条目或清空全部（`all: true` 受 **`[428 Reauth]`** 保护） |
-| `/api/admin/ai` | `PUT` / `POST` / `DELETE` | `PUT`（**`[428 Reauth]`**）：保存 AI 配置并记录审计；`POST`：`action: "test"` 连通测试、`action: "translate"` 一键中英互译；`DELETE`：清空 AI 对话日志 |
+| `/api/admin/ai` | `PUT` / `POST` / `DELETE` | `PUT`（**`[428 Reauth]`**）：保存云端 AI 配置（支持 `providerKeysEncrypted` 按服务商独立加密保存密钥、`customBaseUrl`/`customModel`）并记录审计；`POST`：`action: "models"` 自动拉取 `GET {baseUrl}/models` 模型列表（兼容 Anthropic 认证头、过滤非对话模型并内置官方回退）、`action: "test"` 连通测试、`action: "translate"` 一键中英互译；`DELETE`：清空 AI 对话日志 |
 | `/api/admin/knowledge` | `GET` / `PUT` / `POST` / `DELETE` | `GET`/`PUT`：拉取与保存知识库（删除条目自动进入 30 天回收站）；`POST` 支持 11 种 `action`（`promote`、`test-match`、`reset-kb`、`ai-generate`、`ai-expand-cache`、`ai-promote`、`save-cache-alts`、`organizer-*`）；`DELETE`：软删除单条或清空缓存 |
 | `/api/admin/messages` | `GET` / `PATCH` / `POST` / `DELETE` | `GET`：支持 `?page=&pageSize=&status=&q=` 服务端分页搜索；`PATCH`：更新单条状态/星标/备注；`POST`：`action: "batch"` 批量标已读/星标/软删除；`DELETE`：软删除进回收站并记录可撤销审计 |
 | `/api/admin/ops` | `PUT` / `POST` | `PUT`（**`[428 Reauth]`**）：保存加密 Token/Webhook、安全审核开关与敏感词、**邮件通知开关 `emailNotificationsEnabled`** 等；`POST`：支持测试双通道推送或手动触发巡检简报 |
@@ -867,16 +871,18 @@ flowchart LR
 5. **05 设置中心（`SettingsHubTab`）**：
    - 统一收敛系统级配置与安全运维面板，内置子模块分组切换：
      - **外观与液态玻璃（`AppearancePanel`）**：Clear / Tinted 模式与 0–100 玻璃折射通透度实时调节；
-     - **AI 引擎配置（`AiEngineTab`）**：8 大服务商一键预设、KB/RAG 开关、Redis 缓存开关、热缓存同义词自动扩写开关（`autoExpandHotCache`）、阈值滑块（55%~92%）、加密 API Key、System Prompt 及连通性 Ping 测试（受 5 分钟 Step-Up 二次验证保护）；
+     - **AI 引擎配置（`AiEngineTab`）**：**7 项官方云端预设**（OpenAI / Anthropic / Gemini / DeepSeek / MiniMax / 阿里云百炼 / 自定义，与本机 Ollama 彻底隔离）、按服务商独立加密密钥（`providerKeys`）、实时 `/models` 模型自动发现、**保存前连通性测试门禁（Test-Before-Save Gate）**、KB/RAG/缓存/热扩写开关、阈值滑块（55%~92%）与 System Prompt（受 5 分钟 Step-Up 二次验证保护）；
      - **安全审核与双通道推送（`OpsTab`）**：AI/留言审核独立开关、自定义拦截词表、GitHub Token、Webhook 6 平台与 Resend 邮件通知开关（`emailNotificationsEnabled`）；
      - **审计、备份与巡检**：`AuditLogCard`（审计日志分页、CSV 导出与 11 类操作一键撤销还原）、脱敏全量 JSON 备份下载（`/api/admin/backup`）、每周自动备份与站点健康巡检状态；
      - **端安全与客户端**：`WebAccessCard`（Stealth 404 门禁与设备管理）、`PasswordSecurityCard`（改密、**TOTP 2FA 绑定/恢复码生成**、只读运维密码设置与找回通道配置）、`AppUpdateCard`（4 平台版本检查与零残留清理报告）。
 
 ---
 
-## 12. Deep Bridge 跨端原生客户端（Tauri v2 · 4 平台）与发布更新管线
+## 12. Deep Bridge 跨端原生客户端（Apple SwiftUI & Tauri v2）与发布更新管线
 
-为使 Deep Bridge 控制台在日常运维中具备原生桌面/移动体验并与网页 Stealth 404 门禁形成安全闭环，仓库在 `apps/deep-bridge/` 下维护了一个独立的 **Tauri v2 跨端客户端工程**（包名 `dev.caelsen.deepbridge`，当前版本 `0.2.0`，根目录可通过 `npm run bridge:dev` / `npm run bridge:build` 快捷调用）。
+为使 Deep Bridge 控制台在日常运维中具备原生桌面/移动体验并与网页 Stealth 404 门禁形成安全闭环，仓库并行维护两套原生客户端工程：
+1. **Tauri v2 四端客户端（`apps/deep-bridge/`，v0.2.0）**：一套代码覆盖 macOS / Windows / Android / iOS，根目录可通过 `npm run bridge:dev` / `npm run bridge:build` 快捷调用；
+2. **Apple Native 原生 SwiftUI 客户端（`apps/apple-native/`，Swift 6 Multiplatform）**：面向 iOS 26/27 与 macOS 26/27 深度打造的零 WebView 原生控制台，具备系统级 Liquid Glass 与 100% 控制台功能对等。
 
 ### 12.1 四平台启动架构与环境适配（`apps/deep-bridge/src/main.ts`）
 - **macOS（多服务器启动台模式，`hasLauncher = true`）**：提供深海玻璃启动台，内置线上正式服与本地开发服预设，支持添加自定义服务器、勾选自动直连、系统托盘菜单快速唤醒及切换服务器（`?launcher=1`）；
@@ -909,6 +915,19 @@ flowchart LR
   4. `build-ios`（`macos-latest`）：写入临时 `.bridge-app-key` 并执行 `tauri ios build --no-sign --archive-only`，验证二进制内嵌后打包 `Deep-Bridge-iOS-unsigned.ipa`。
 - 聚合 `release` Job 自动计算各端安装包 SHA-256 与文件大小，生成 `latest.json` 与 `altstore-source.json` 并发布至 GitHub Release。
 
+### 12.5 Apple Native 原生 SwiftUI 客户端（`apps/apple-native/` · iOS 26/27 & macOS 26/27）
+在 `apps/apple-native/` 中独立维护了一套基于 **Swift 6 + SwiftUI Multiplatform** 的零 WebView 原生苹果端控制台（20 个 Swift 源文件，约 10,600 行），与 Tauri 客户端零侵入并行运行，直连 `/api/admin/*`：
+- **真·系统级 Liquid Glass 与深海单色视觉（`DeepOceanTheme.swift` + `RootShellView.swift`）**：
+  - 在 iOS 26/27 & macOS 26/27 SDK 下直接调用系统原生 `.glassEffect()` 与 `GlassEffectContainer`，搭配 iPhone 底部悬浮液态玻璃 `TabView`（滚动自动收起）、macOS 透明侧栏 `NavigationSplitView` 以及原生 **Swift Charts** 7 日 AI 对话与省流柱状图；
+  - 统一深海表单卡片（Deep-Ocean Form Cards）与 Apple Weather 风格单色克制排版。
+- **原生安全、钥匙串与生物识别（`KeychainStore.swift` + `BiometricLock.swift` + `BridgeAPIClient.swift`）**：
+  - `BRIDGE_APP_KEY` 与服务端地址安全存储于 **Apple Keychain**（`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`），自动附带 `x-bridge-app-key` 穿透网页 Stealth 404 门禁；
+  - 集成 **Face ID / Touch ID / Optic ID**（`LocalAuthentication`）快速解锁与敏感变更二次验证（Step-Up Reauth）；完整封装 `BridgeAPIClient` 对接全部 17 个后台 API 及 `428` 拦截。
+- **本机 Ollama 独立隔离客户端（`LocalOllamaClient.swift`）**：
+  - 独立管理本机/局域网 Ollama 探测、模型推荐与仅用于知识库运维的离线推理，与线上公开站的云端 AI 配置彻底隔离，绝不影响 Vercel 公开访客对话。
+- **5 大功能模块 100% 对等**：
+  - `OverviewView`（KPI + Swift Charts）、`MessagesView`（收件箱批量/AI 日志）、`KnowledgeView` + `KnowledgeAiSheets`（规范分类排序 + 5 分钟最近编辑置顶 + 3-Tab AI 整理器 + Deep-Link 聚焦）、`ContentCmsView`（双语分区 CMS + 历史回滚与草稿预览）、`SettingsView` + `AuditBackupView` + `PasswordSecurityView` + `TrashSheetView`（含 7 项官方云端预设、按服务商独立密钥、模型自动发现与测试门禁）。
+
 ---
 
 ## 13. 视觉设计系统、前端 Token 化与性能优化
@@ -921,8 +940,8 @@ flowchart LR
 - `src/app/globals.css`：
   - Tailwind v4 `@theme inline` 映射三套字体变量与核心海洋色彩；玻璃态工具类（`.ocean-glass`、`.ocean-glass-strong`）在移动端（`< 768px` 或触控设备）自动降级为高质感不透明深海渐变，消除多通道毛玻璃合成掉帧；
   - **Deep-Ocean Apple Weather iOS 27 单色美学与 45° 镜面高光 Liquid Glass 光学表面系统**：`.admin-locked` / `.admin-app-shell` 与 `.ios-liquid-*` 类作用域严格隔离于 `/admin`，配合 `AdminAppearanceContext` 的 Clear/Tinted 动态变量与 45° 镜面折射高光边线，不影响首页 `/` 性能。
-- `src/components/liquid-glass/`（**WebGL2 物理级液态玻璃组件库**）：基于 `@ui-sdk/core` 与 `@ui-sdk/react` 封装的统一 WebGL2 折射引擎（`engine.ts`、`glass-layer.tsx`、`glass-wave-model.ts`、`glass-wave-renderer.ts`）与高复用控件（`glass-button`、`glass-tabs`、`glass-slide-to-confirm`、`glass-card`、`glass-lens`、`glass-popup`），为联系表单 `SlideCommit` 与后台 `MobileLiquidDock` 等关键交互提供真实折射光学质感。
-- `src/app/ocean-bubbles.css` & `CircularCarousel.css` / `SlideCommit.css`：组件级作用域 CSS，全面适配 `@media (prefers-reduced-motion: reduce)`。
+- `src/components/liquid-glass/`（**WebGL2 物理级液态玻璃组件库**）：基于 `@ui-sdk/core` 与 `@ui-sdk/react` 封装的统一 WebGL2 折射引擎（`engine.ts`、`glass-layer.tsx`、`glass-wave-model.ts`、`glass-wave-renderer.ts`）与精简后的核心活跃控件（`glass-button`、`glass-action-button`、`glass-tabs`、`glass-slide-to-confirm`、`glass-card`、`glass-dialog`、`glass-lens`、`glass-search` 及 `controls/{Checkbox,Switch,RangeSlider,Icon}`），已清理 12 个未使用死组件，为联系表单 `SlideCommit` 与后台关键交互提供真实折射光学质感。
+- `src/app/ocean-bubbles.css` & `CircularCarousel.css`：组件级作用域 CSS，全面适配 `@media (prefers-reduced-motion: reduce)`（旧版 `SlideCommit.css` 已随 WebGL2 升级清理）。
 
 ### 13.2 关键性能工程实践
 - **全端 Retina 清晰度与动态内存回收**：Canvas 全端统一 `maxDpr = 2`（`imageSmoothingQuality = "high"`）；移动端在序列抽帧采用 24 关键帧采样（`<90 MB RAM` 上限）并通过 `evictInterior()` 回收离屏跑道的中间帧，兼顾 4K 观感与移动设备防闪退。
@@ -1028,4 +1047,4 @@ npm run bridge:dev          # 启动 Deep Bridge 桌面客户端开发态
 ### 15.5 架构演进方向
 1. **CSP 策略收紧**：当前 `next.config.ts` 下发 `Content-Security-Policy-Report-Only`，后续稳定采集报告后可切换为强制 `Content-Security-Policy` 并移除脚本 `'unsafe-inline'`/`'unsafe-eval'` 放行。
 2. **静态母带 CDN 剥离**：将 `public/cinema/raw/` 及高码率媒体迁移至独立对象存储并配合 `NEXT_PUBLIC_MEDIA_BASE_URL` 加速全球访问。
-3. **单一数据源**：当前运行态主站与后台统一由 `src/lib/site-content.ts`（`DEFAULT_SITE_CONTENT`）与 CMS 覆盖层驱动，`src/config/site.ts` 仅保留早期快照参考；修改默认文案时请优先修改 `src/lib/site-content.ts`。
+3. **单一数据源**：当前运行态主站与后台完全由 `src/lib/site-content.ts`（`DEFAULT_SITE_CONTENT`）与 CMS 覆盖层驱动（旧版静态快照 `src/config/site.ts` 已彻底清理）；修改默认文案时统一修改 `src/lib/site-content.ts`。

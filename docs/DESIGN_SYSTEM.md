@@ -72,7 +72,9 @@
   - 由 `0–100` 的 `glassIntensity` 控制（默认 `18` 即 `clear`，`>= 50` 切换为 `data-glass-mode="tinted"` 高对比着墨态），持久化至 `localStorage["caelsen:admin:glass-mode"]` 与 `localStorage["caelsen:admin:glass-intensity"]`；
   - `clear` 默认：`--admin-glass-alpha: 0.24` / `--admin-glass-blur: 30px` / `--admin-glass-sat: 220%`；
   - `tinted` 切换：`--admin-glass-alpha: 0.68` / `--admin-glass-blur: 38px` / `--admin-glass-sat: 165%`。
-- **WebGL2 物理折射组件**：联系表单 `SlideCommit` 与后台关键液态玻璃控件由 `src/components/liquid-glass/`（`@ui-sdk/react`）提供真实 WebGL2 光学折射。
+- **WebGL2 物理折射组件（Web）与原生 `.glassEffect()`（Apple Native）**：
+  - Web 端联系表单 `SlideCommit` 与后台关键液态玻璃控件由精简后的 `src/components/liquid-glass/`（`@ui-sdk/react`，已清理 12 个未使用死组件）提供真实 WebGL2 光学折射；
+  - 原生苹果端（`apps/apple-native/Sources/Core/DeepOceanTheme.swift`）共享同一套深海单色色板（`#041322` → `#09243F` → `#05182B`、`#7DD3FC` 冰蓝点缀），在 iOS/macOS 26/27 SDK 下直接启用苹果系统原生 `.glassEffect()` 与 `GlassEffectContainer`。
 
 ---
 

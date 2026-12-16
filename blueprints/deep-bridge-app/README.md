@@ -1,6 +1,6 @@
 # Deep Bridge 四端原生控制台 App 开发蓝图（Tauri v2 + Rust）
 
-本目录提炼了 **Deep Bridge** 跨端原生管理客户端（支持 **macOS / Windows / Android / iOS** 四端）的核心工程架构、原生桥接代码、Android 更新补丁与 4 平台 GitHub Actions 自动构建模板。完整设计上下文可对照查阅 [`docs/DEVELOPMENT.md` 第 12 章](../../docs/DEVELOPMENT.md#12-deep-bridge-跨端原生客户端tauri-v2--4-平台与发布更新管线)。
+本目录提炼了 **Deep Bridge** 跨端原生管理客户端（支持 **macOS / Windows / Android / iOS** 四端）的核心工程架构、原生桥接代码、Android 更新补丁与 4 平台 GitHub Actions 自动构建模板。完整设计上下文可对照查阅 [`docs/DEVELOPMENT.md` 第 12 章](../../docs/DEVELOPMENT.md#12-deep-bridge-跨端原生客户端apple-swiftui--tauri-v2与发布更新管线)。
 
 ---
 

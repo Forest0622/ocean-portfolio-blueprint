@@ -70,3 +70,16 @@
 - **决策与代价**：
   - **收益**：零付费升级即可在 Vercel Hobby 稳定运行 20 分钟级巡检与 09:00 日报，且本地与干净 CI 类型校验 100% 一致。
   - **代价**：极端异常场景下故障告警最迟延后至 2 个周期（约 40 分钟）触发；CI 类型检查会增加数秒 `next typegen` 前置耗时。
+
+---
+
+## ADR-006：Apple Native SwiftUI 与 Tauri v2 双线并行，且云端 AI 与本机 Ollama 彻底隔离
+
+- **状态**：已采用（验证提交：`9b4fb42`、`24ed32d`、`c38adfa`、`5fc97ae`、`74402d8`、`966830c`）
+- **背景**：① 苹果生态（iOS/macOS 26/27）的系统级 `.glassEffect()`、Keychain、Face ID / Touch ID 与 Swift Charts 体验远超 WebView 壳层，但 Windows / Android 仍需跨端覆盖；② 早期后台把本地 Ollama 混在云端 AI 服务商列表里且全局共用单个 `apiKeyEncrypted`，切换服务商时存在误借旧 Key 或误把 `localhost:11434` 存成线上公开对话引擎的风险。
+- **方案对比**：
+  1. **只保留 Tauri WebView 壳 + 单一 AI Key 字段**：代码维护面最小，但苹果端无法获得系统级 Liquid Glass/生物识别体验，且多服务商切换极易引发线上对话故障。
+  2. **原生 SwiftUI 并行 + 云端/本机彻底隔离（最终选择）**：新增 `apps/apple-native/`（Swift 6 Multiplatform）实现 100% 控制台功能对等并与 `apps/deep-bridge/` 零侵入并行；云端 AI 预设收敛为 7 项官方预设并在 `StoredAiConfig` 中以 `providerKeysEncrypted` 按服务商独立加密保存密钥，辅以 `/api/admin/ai` `action: "models"` 自动发现与保存前连通测试门禁；本机 Ollama 严格限定为后台知识库离线运维专用，绝不写入公开站云端配置。
+- **决策与代价**：
+  - **收益**：iOS/macOS 获得真系统级 Liquid Glass 与生物识别安全体验；线上公开 AI 分身配置彻底杜绝串 Key 与误存失效模型；同期清理 19 个无用历史文件与死组件（-6,435 行）保持前端包精简。
+  - **代价**：需同时维护 Web + SwiftUI + Tauri 三套界面层对 `/api/admin/*` 接口契约的同步演进。
