@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import CryptoKit
 
 enum KeychainStore {
     private static let service = "dev.example.deepbridge.native"
@@ -7,6 +8,8 @@ enum KeychainStore {
     enum Key: String {
         case serverBaseURL = "server_base_url"
         case bridgeAppKey = "bridge_app_key"
+        case pairedDeviceToken = "paired_device_token"
+        case snapshotKey = "offline_snapshot_key"
         case biometricLockEnabled = "biometric_lock_enabled"
     }
 
@@ -52,18 +55,21 @@ enum KeychainStore {
         }
     }
 
+    static func normalizeServerURL(_ value: String?) -> String {
+        var url = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        while url.hasSuffix("/") { url.removeLast() }
+        return url.isEmpty ? defaultServerBaseURL : url
+    }
+
     static var serverBaseURL: String {
-        get {
-            let stored = string(for: .serverBaseURL)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let stored, !stored.isEmpty {
-                return stored.hasSuffix("/") ? String(stored.dropLast()) : stored
-            }
-            return defaultServerBaseURL
-        }
+        get { normalizeServerURL(string(for: .serverBaseURL)) }
         set {
-            let normalized = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            let stripped = normalized.hasSuffix("/") ? String(normalized.dropLast()) : normalized
-            set(stripped.isEmpty ? defaultServerBaseURL : stripped, for: .serverBaseURL)
+            let normalized = normalizeServerURL(newValue)
+            if normalized != serverBaseURL {
+                clearOfflineBootstrap()
+                pairedDeviceToken = ""
+            }
+            set(normalized, for: .serverBaseURL)
         }
     }
 
@@ -85,8 +91,58 @@ enum KeychainStore {
         }
     }
 
+    static var pairedDeviceToken: String {
+        get { string(for: .pairedDeviceToken) ?? "" }
+        set { set(newValue, for: .pairedDeviceToken) }
+    }
+
+    static var hasNativeCredential: Bool {
+        !pairedDeviceToken.isEmpty || !bridgeAppKey.isEmpty
+    }
+
     static var biometricLockEnabled: Bool {
         get { string(for: .biometricLockEnabled) == "1" }
         set { set(newValue ? "1" : nil, for: .biometricLockEnabled) }
+    }
+
+    // MARK: - Encrypted Offline Snapshot Cache (Application Support)
+
+    private static var offlineSnapshotURL: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("DeepBridge", isDirectory: true)
+            .appendingPathComponent("bootstrap_snapshot.json")
+    }
+
+    private static func snapshotKey(create: Bool) -> SymmetricKey? {
+        if let stored = string(for: .snapshotKey), let bytes = Data(base64Encoded: stored), bytes.count == 32 {
+            return SymmetricKey(data: bytes)
+        }
+        guard create else { return nil }
+        let key = SymmetricKey(size: .bits256)
+        let encoded = key.withUnsafeBytes { Data($0).base64EncodedString() }
+        set(encoded, for: .snapshotKey)
+        return string(for: .snapshotKey) == encoded ? key : nil
+    }
+
+    static func saveOfflineBootstrap(_ data: Data) {
+        guard let url = offlineSnapshotURL else { return }
+        let dir = url.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        guard let key = snapshotKey(create: true),
+              let sealed = try? AES.GCM.seal(data, using: key, authenticating: Data(serverBaseURL.utf8)).combined else { return }
+        try? sealed.write(to: url, options: [.atomic, .completeFileProtection])
+    }
+
+    static func loadOfflineBootstrap() -> Data? {
+        guard let url = offlineSnapshotURL else { return nil }
+        guard let key = snapshotKey(create: false), let bytes = try? Data(contentsOf: url),
+              let sealed = try? AES.GCM.SealedBox(combined: bytes) else { return nil }
+        return try? AES.GCM.open(sealed, using: key, authenticating: Data(serverBaseURL.utf8))
+    }
+
+    static func clearOfflineBootstrap() {
+        set(nil, for: .snapshotKey)
+        guard let url = offlineSnapshotURL else { return }
+        try? FileManager.default.removeItem(at: url)
     }
 }

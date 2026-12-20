@@ -1,6 +1,6 @@
 # Caelsen Portfolio & Deep Bridge 全栈开发技术文档
 
-> **文档定位**：本文档面向二次开发者、架构评审者与项目维护者，完整解析本项目的**企业级全栈架构、前端视觉与物理动效引擎、音视频与歌词同步管线、五级安全护盾与响应漏斗 AI 引擎、全栈 27 接口设计、Stealth 404 隐身门禁与 RBAC/TOTP 鉴权体系、PostgreSQL + Redis + 本地 JSON 三模持久化、Deep Bridge CMS 后台、Apple Native SwiftUI & Tauri v2 跨端原生客户端、可观测性巡检及自动化测试 CI/CD 规范**。
+> **文档定位**：本文档面向二次开发者、架构评审者与项目维护者，完整解析本项目的**企业级全栈架构、前端视觉与物理动效引擎、音视频与歌词同步管线、五级安全护盾与响应漏斗 AI 引擎、全栈 28 接口设计、Stealth 404 隐身门禁与 RBAC/TOTP 鉴权体系、PostgreSQL + Redis + 本地 JSON 三模持久化、Deep Bridge CMS 后台、Apple Native SwiftUI 主力原生客户端与归档 Tauri v2、可观测性巡检及自动化测试 CI/CD 规范**。
 >
 > **项目版本**：Web `0.1.0` ｜ Deep Bridge Apple Native (`Swift 6` / SwiftUI Multiplatform) & Tauri v2 `0.2.0` ｜ **技术底座**：Next.js `16.4.6` (App Router + Turbopack + Cache Components) · React `19.3.0` · TypeScript `5` · Tailwind CSS `4.3.3` · PostgreSQL + Drizzle ORM `0.45.4` · Vitest `3.2.7` · Playwright `1.65.2` · Swift 6 / Rust Tauri `2.5`
 
@@ -75,10 +75,10 @@
 | **弹簧动效** | `motion` (`motion/react`) | `^14.14.0` | 物理弹簧动效、交互微反馈与平滑过渡 |
 | **WebGL2 液态玻璃** | `@ui-sdk/core` + `@ui-sdk/react` | `0.1.0-beta.13` | 底层 WebGL2 光学折射引擎，驱动 `src/components/liquid-glass/` 与 `SlideCommit` / 后台液态玻璃控件 |
 | **图标库** | `lucide-react` | `^1.86.0` | 全站及后台 UI 线性图标 |
-| **测试与质量** | `vitest` + `@vitest/coverage-v8` + `@playwright/test` + `eslint` | `^3.2.7` / `^1.65.2` / `^9` | 59 条 Vitest 单测/集成测试（10 套件）、Playwright 冒烟测试、ESLint 9 Flat Config |
-| **跨端原生客户端** | Swift 6 (`SwiftUI` / `Swift Charts` / `Keychain` / `LocalAuthentication`) & `@tauri-apps/api` + Rust (`tauri` v2 / `reqwest` / `sha2`) | Xcode 26/27 & Tauri `^2.5.0` | `apps/apple-native/`（原生 iOS/macOS SwiftUI 全功能控制台）与 `apps/deep-bridge/`（Tauri v2 四端客户端）双线并行 |
+| **测试与质量** | `vitest` + `@vitest/coverage-v8` + `@playwright/test` + `eslint` | `^3.2.7` / `^1.65.2` / `^9` | 94 条 Vitest 单测/集成测试（13 套件）、Playwright 冒烟测试、ESLint 9 Flat Config |
+| **原生客户端** | Swift 6 (`SwiftUI` / `Swift Charts` / `Keychain` / `LocalAuthentication` / `MenuBarExtra`) | Xcode 26/27 | `apps/apple-native/` 为唯一主力跨端 iOS/macOS 原生控制台；`apps/deep-bridge/`（Tauri v2）已冻结归档 |
 
-> **工程质量脚本**：`package.json` 提供 `lint`、`typecheck`（`next typegen && tsc --noEmit`，确保干净 CI 环境下 `LayoutProps` 等生成类型可解析）、`test`、`test:coverage`、`test:e2e`、`check:all`（串联 `lint && typecheck && test && build`）、`db:migrate-legacy`（手动执行 Redis → Postgres 迁移）及 `bridge:dev`/`bridge:build`。
+> **工程质量脚本**：`package.json` 提供 `lint`、`typecheck`（`next typegen && tsc --noEmit`，确保干净 CI 环境下 `LayoutProps` 等生成类型可解析）、`test`、`test:coverage`、`test:e2e`、`check:all`（串联 `lint && typecheck && test && build`）及 `db:migrate-legacy`（手动执行 Redis → Postgres 迁移）。
 
 ### 2.2 Next.js 16 关键配置与全局安全头（`next.config.ts`）
 
@@ -102,7 +102,7 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-          { key: "Content-Security-Policy-Report-Only", value: cspReportOnly }, // 动态拼接 NEXT_PUBLIC_MEDIA_BASE_URL
+          { key: "Content-Security-Policy", value: contentSecurityPolicy }, // 动态拼接 NEXT_PUBLIC_MEDIA_BASE_URL
         ],
       },
       {
@@ -161,16 +161,18 @@ const nextConfig: NextConfig = {
 ```text
 portfolio/
 ├── .github/workflows/
-│   ├── web-ci.yml                     # Web 主站自动化质量门禁（Lint → Typecheck → Vitest → Build）
-│   └── build-deep-bridge-app.yml      # GitHub Actions 4 平台（macOS/Win/Android/iOS）自动构建与 Release 发布
+│   ├── web-ci.yml                     # 脱敏、依赖审计、Lint、类型、Vitest、构建与 Chromium E2E
+│   ├── apple-native-ci.yml            # macOS 构建与 DeepBridgeTests
+│   └── build-deep-bridge-app.yml      # Tauri 归档工作流，仅手动触发
 ├── apps/
-│   ├── apple-native/                  # Deep Bridge 原生苹果端客户端 (Swift 6 + SwiftUI Multiplatform, 20 文件 ~10.6K 行)
+│   ├── apple-native/                  # 唯一主力客户端（Swift 6 + SwiftUI Multiplatform）
 │   │   ├── DeepBridge.xcodeproj/      # Xcode 多平台工程（iOS 26/27 & macOS 26/27）
 │   │   ├── Sources/App/               # DeepBridgeApp、AppStore、RootShellView、AuthGateView、CommandPaletteSheet
 │   │   ├── Sources/Core/              # BridgeAPIClient、KeychainStore、BiometricLock、LocalOllamaClient、DeepOceanTheme
 │   │   ├── Sources/Models/            # AdminModels（全量 Codable 后端接口契约）
-│   │   └── Sources/Features/          # 5 大模块 100% 功能对等（Overview/Messages/Knowledge/Content/Settings）
-│   └── deep-bridge/                   # Deep Bridge 跨端原生客户端 (Tauri v2 + Vite 6 + Rust, v0.2.0)
+│   │   ├── Tests/DeepBridgeTests.swift # macOS 独立单元测试目标
+│   │   └── Sources/Features/          # Overview/Messages/Knowledge/Content/Settings
+│   └── deep-bridge/                   # Tauri v2 历史客户端（冻结归档）
 │       ├── index.html & src/main.ts   # macOS 多服务器启动台 / Win·Android·iOS 直连健康检查引导页
 │       ├── scripts/patch-android-updater.mjs # Android FileProvider + MainActivity 覆盖安装桥接补丁
 │       └── src-tauri/
@@ -236,7 +238,7 @@ portfolio/
 │   │   │   └── ollama-admin.ts        # 本机 Ollama 自动探测、严格路由与 Rust 代理适配
 │   │   └── server/                    # 仅服务端运行模块 (Node.js runtime)
 │   │       ├── db/                    # PostgreSQL + Drizzle ORM 基础设施
-│   │       │   ├── schema.ts          # 7 张核心表定义（messages/chat_logs/kb_entries/qa_cache/audit_logs/kv_configs/content_versions）
+│   │       │   ├── schema.ts          # 9 张核心表，详见 10.5
 │   │       │   ├── client.ts          # pg 连接池、ensurePgSchema() 幂等 DDL 与健康探测
 │   │       │   └── auto-migrate.ts    # 首次启用 Postgres 时从 Redis 幂等自动迁移历史数据
 │   │       ├── storage/               # 模块化仓储层（PostgreSQL / Redis / 本地 JSON 三模适配）
@@ -281,8 +283,9 @@ portfolio/
 │   │   │   ├── layout.tsx             # 后台布局（robots: noindex, nofollow，独立图标）
 │   │   │   ├── icon.svg               # 后台专属深海舰桥 SVG 图标
 │   │   │   └── page.tsx               # 后台入口，挂载 AdminBridgeApp
-│   │   └── api/                       # 27 个全栈 Route Handlers
+│   │   └── api/                       # 29 个全栈 Route Handlers
 │   │       ├── health/route.ts        # GET 全链路健康探针（200 healthy / 503 degraded）
+│   │       ├── telemetry/route.ts     # POST 匿名聚合 / GET 管理员读取
 │   │       ├── client-error/route.ts  # POST 前端错误边界异常上报（IP 限流 + Sentry 转发）
 │   │       ├── site-content/route.ts  # GET 实时站点内容与运行态开关
 │   │       ├── github/route.ts        # GET GitHub 仓库/语言/贡献热力图同步
@@ -293,22 +296,23 @@ portfolio/
 │   │       ├── schedules/
 │   │       │   ├── organize-kb/route.ts  # POST 每日 03:00 增量整理 + 30 天回收站清理 + 周日全量备份
 │   │       │   └── health-watch/route.ts # POST 每 20 分钟站点健康巡检与每日 09:00 简报
-│   │       └── admin/                 # 17 个后台管理接口（RBAC owner/readonly + Step-Up 428 保护）
+│   │       └── admin/                 # 18 个后台管理接口（RBAC owner/readonly + Step-Up 428 保护）
 │   │           ├── auth/route.ts         # GET/POST/DELETE 登录（含 TOTP 与 12h/30d 会话）、角色状态与登出
 │   │           ├── auth/reauth/route.ts  # GET/POST 5 分钟 Step-Up 二次验证
 │   │           ├── auth/password/route.ts# GET/PUT/POST 改密、TOTP 2FA 启停、只读密码、OTP/恢复密钥重置
 │   │           ├── audit/route.ts        # GET 分页审计日志查询（含 reversible 标识）
 │   │           ├── audit/revert/route.ts # POST 一键还原 11 类历史变更操作
-│   │           ├── backup/route.ts       # GET 手动下载脱敏全量 JSON 备份
+│   │           ├── backup/route.ts       # GET 下载 / POST 预检与恢复
 │   │           ├── content/route.ts      # PUT/DELETE CMS 文案发布与恢复默认
 │   │           ├── content/versions/route.ts # GET/POST 近 20 版文案历史、草稿预览与版本回滚
 │   │           ├── trash/route.ts        # GET/POST/DELETE 30 天软删除回收站查询、恢复与清除
+│   │           ├── device-pair/route.ts  # GET 签发 / POST 兑换一次性配对码
 │   │           ├── device-gate/route.ts  # GET App 启动探针、App Cookie 签发与浏览器设备兑换
 │   │           ├── web-access/route.ts   # GET/PUT/POST/DELETE 网页隐身门禁与授权设备管理
 │   │           ├── app-update/route.ts   # GET 4 平台更新清单、AltStore 源与私有 Release S3 代理
 │   │           ├── bootstrap/route.ts    # GET 后台全量初始化聚合数据（含角色、回收站数、巡检与备份状态）
 │   │           ├── ai/route.ts           # PUT/POST/DELETE AI 引擎配置、连通测试、AI 翻译、清日志
-│   │           ├── knowledge/route.ts    # GET/PUT/POST/DELETE 知识库、AI 构建/整理/快照与缓存运维
+│   │           ├── knowledge/route.ts    # GET/PUT/PATCH/POST/DELETE 知识库、AI 构建/整理/快照与缓存运维
 │   │           ├── messages/route.ts     # GET/PATCH/POST/DELETE 留言查询、单条/批量操作与软删除
 │   │           └── ops/route.ts          # PUT/POST 运维开关、安全词库、邮件开关、密钥与双通道测试
 │   └── components/
@@ -400,7 +404,7 @@ flowchart TB
     end
 
     subgraph External["外部服务与三模持久化基础设施"]
-        PG[("PostgreSQL (主库)\nDrizzle ORM · 7 张核心表\n首次启动自动 DDL + 幂等迁移")]
+        PG[("PostgreSQL (主库)\nDrizzle ORM · 9 张核心表\n探测后按需执行 DDL + 幂等迁移")]
         Redis[("Upstash Redis (缓存/次级存储)\n分布式限流 + 原子数据结构")]
         LocalFile[".local-bridge-store.json\n(AsyncMutex + 临时文件原子写)"]
         GitHub["GitHub REST/GraphQL & Release S3 代理"]
@@ -749,24 +753,25 @@ flowchart LR
 
 ## 9. 全栈后端 API 接口全景参考
 
-### 9.1 公开、可观测性与定时调度接口（10 个）
+### 9.1 公开、可观测性与定时调度接口（11 个）
 
 | 路径 | 方法 | 限流 / 缓存 / 鉴权策略 | 核心功能与行为说明 |
 | :--- | :--- | :--- | :--- |
 | `/api/site-content` | `GET` | `Cache-Control: no-store` | 返回最新合并后的 `{ content: SiteContent, meta: PublicRuntimeMeta }`，供 `SiteContentBridge` 热刷新 |
 | `/api/github` | `GET` | 默认 `s-maxage=60, stale-while-revalidate=120`；`?fresh=1` 时 `no-store` | 同步 GitHub 用户资料、非 Fork 公开仓库（过滤 `hiddenRepos`）、按 `featuredTopics` / `defaultFeaturedNames` 精选并排序、语言统计；有 Token 时走 GraphQL 获取 140 天贡献热力图，无 Token 时从 Public Events 合成；异常自动降级至 `FALLBACK_REPOS` |
 | `/api/github/readme` | `GET` | `next: { revalidate: 120 }` | 参数 `?repo=<name>`（严格正则 `^[A-Za-z0-9_.-]+$` 防路径注入），获取并 Base64 解码 README（截断至 14,000 字符） |
-| `/api/chat` | `POST` | 可信 IP + Redis 分布式滑动窗口（默认 12 次/分钟）+ 高危冷却（15 分钟），超限返回 `429` | 执行 5-Tier 安全护盾与混合记忆漏斗：校验 `verifyChatTurn` 签名历史 → Tier 0 反混淆审核 → Tier 1 本地知识库 → Tier 2 Redis Q&A 缓存（触发 `after()` 热扩写）→ Tier 3 云端大模型 + Top-4 RAG → Tier 4 本地兜底。返回 `{ reply, engine, model, turnSig, matchScore?, ragCount?, moderationCategory? }` |
+| `/api/chat` | `POST` | 可信 IP + Redis 分布式滑动窗口（默认 12 次/分钟）+ 高危冷却（15 分钟），超限返回 `429` | 传入 `stream: true` 时以 SSE 返回 `delta` 和含 `turnSig` 的 `done`。默认仍返回 JSON。执行 5-Tier 安全护盾与混合记忆漏斗：校验 `verifyChatTurn` 签名历史 → Tier 0 反混淆审核 → Tier 1 本地知识库 → Tier 2 Redis Q&A 缓存（触发 `after()` 热扩写）→ Tier 3 云端大模型 + Top-4 RAG → Tier 4 本地兜底。返回 `{ reply, engine, model, turnSig, matchScore?, ragCount?, moderationCategory? }` |
 | `/api/contact` | `POST` | 可信 IP + Redis 滑动窗口（5 次 / 5 分钟），超限返回 `429`；关闭表单返回 `503` | 请求体 `{ name, contact, topic, message }`；开启 `contactModerationEnabled` 时执行安全过滤；生成 `MSG-<base36>` 回执并并行写入存储与双通道通知（Webhook + Resend 邮件）；**生产环境强校验**：持久化与通知同时失败返回 `503` |
 | `/api/lyrics` | `GET` | 服务端 12 小时内存缓存 | 返回 `{ ok, source, rawLrc, autoTrimStartSec: 10, extraShiftSec, maxDurationSec: 215.453 }` |
 | `/api/health` | `GET` | `Cache-Control: no-store` | 5 秒超时全链路探测（PostgreSQL/Redis 连通性、Auth 配置与 AI 状态），健康返回 `200`，降级返回 `503` |
-| `/api/client-error` | `POST` | 单 IP 每分钟上限 10 次 | 接收前端 `error.tsx` / `global-error.tsx` 异常，生成 `traceId` 并调用 `reportServerError` 记录结构化日志与转发 Sentry Envelope |
+| `/api/telemetry` | `POST` / `GET` | 写入每 IP 每分钟 60 次，读取需登录 | 按日聚合 PV、400/900/1400/2000 米触达、项目点击、对话与来信，不存原始 IP |
+| `/api/client-error` | `POST` | 生产同源，8 KiB，每 IP 每分钟 10 次 | 接收前端 `error.tsx` / `global-error.tsx` 异常，生成 `traceId` 并调用 `reportServerError` 记录结构化日志与转发 Sentry Envelope |
 | `/api/schedules/organize-kb` | `POST` | `@vercel/schedules` `handleSchedule` 校验，`maxDuration = 60` | 每日 `03:00 (Asia/Shanghai)` 并行执行：① 增量知识库整理、② `purgeExpiredTrash(30)` 清理超 30 天回收站、③ 周日自动发送脱敏全量备份邮件 |
 | `/api/schedules/health-watch` | `POST` | `@vercel/schedules` `handleSchedule` 校验，`maxDuration = 30` | 每 20 分钟（`*/20 * * * *`）执行 `runHealthWatchCycle()`：连续 2 次故障告警防抖、恢复自动通知、每日 `09:00` 简报推送 |
 
-### 9.2 后台管理接口（17 个，按 RBAC `owner` / `readonly` 与 Step-Up `428` 保护）
+### 9.2 后台管理接口（18 个，按 RBAC `owner` / `readonly` 与 Step-Up `428` 保护）
 
-> **权限模型**：所有接口均校验 `requireAdmin()`；写操作额外要求 `role: "owner"`（`readonly` 只读角色返回 `403` 并记入 `rbac.denied` 审计）；标记 **`[428 Reauth]`** 的高危操作需在 5 分钟内完成 `requireRecentReauth` 二次验证。
+> **权限模型** — 除登录、找回、设备兑换与更新源等专用路径外，后台接口需管理员会话。业务写操作要求 owner，敏感操作还需五分钟内二次验证。
 
 | 路径 | 方法 | 核心功能与权限边界 |
 | :--- | :--- | :--- |
@@ -775,15 +780,16 @@ flowchart LR
 | `/api/admin/auth/password` | `GET` / `PUT` / `POST` | **安全中心 `[428 Reauth]`**：`PUT` 支持 `change_password`、`setup_totp`、`verify_enable_totp`、`disable_totp`、`set_readonly_password`、`clear_readonly_password`、`update_recovery`、`confirm_recovery_key`；`POST`（App-Only）支持 `request_otp`、`reset_with_otp`、`reset_with_recovery_key` |
 | `/api/admin/audit` | `GET` | 分页查询管理员审计日志（`?page=&pageSize=&action=`），每条自动计算 `reversible`（是否支持一键撤销） |
 | `/api/admin/audit/revert` | `POST` | `owner` 专用：按 `auditId` 执行 `revertAuditLogEntry()` 还原 11 类历史操作，并追加 `audit.revert` 链式审计 |
-| `/api/admin/backup` | `GET` | `owner` 专用：导出不含任何密钥/密码的脱敏全量 JSON 备份附件（文案版本/KB/缓存/留言/审计），同步更新备份状态 |
+| `/api/admin/backup` | `GET` / `POST` | owner 下载或预检 1.0 版备份。默认 `dryRun: true`。实际恢复要求 5 分钟内二次验证，写入文案覆盖、知识库、问答缓存并记录审计。留言仅预览数量 |
 | `/api/admin/bootstrap` | `GET` | 聚合返回存储诊断、鉴权与角色状态（`role`/`totpEnabled`）、统计指标、分页留言/日志、知识库、Q&A 缓存、脱敏配置、回收站计数 `trashCount`、巡检状态 `healthWatch`、备份状态 `backupState` 及文案历史摘要 |
 | `/api/admin/content` | `PUT` / `DELETE` | `owner` 专用：校验深度合并全站 `SiteContent`，保存后自动生成文案版本快照、记录审计并失效首页缓存 |
 | `/api/admin/content/versions` | `GET` / `POST` | `GET`：拉取近 20 版文案历史与草稿状态；`POST` 支持 `save_draft`（生成 15 分钟 `/preview?token=...`）、`publish_draft`（草稿上线）与 `rollback`（回滚指定历史版本） |
 | `/api/admin/trash` | `GET` / `POST` / `DELETE` | **30 天软删除回收站**：`GET` 列出已软删的留言/KB/缓存；`POST` 批量恢复；`DELETE` 彻底清除指定条目或清空全部（`all: true` 受 **`[428 Reauth]`** 保护） |
 | `/api/admin/ai` | `PUT` / `POST` / `DELETE` | `PUT`（**`[428 Reauth]`**）：保存云端 AI 配置（支持 `providerKeysEncrypted` 按服务商独立加密保存密钥、`customBaseUrl`/`customModel`）并记录审计；`POST`：`action: "models"` 自动拉取 `GET {baseUrl}/models` 模型列表（兼容 Anthropic 认证头、过滤非对话模型并内置官方回退）、`action: "test"` 连通测试、`action: "translate"` 一键中英互译；`DELETE`：清空 AI 对话日志 |
-| `/api/admin/knowledge` | `GET` / `PUT` / `POST` / `DELETE` | `GET`/`PUT`：拉取与保存知识库（删除条目自动进入 30 天回收站）；`POST` 支持 11 种 `action`（`promote`、`test-match`、`reset-kb`、`ai-generate`、`ai-expand-cache`、`ai-promote`、`save-cache-alts`、`organizer-*`）；`DELETE`：软删除单条或清空缓存 |
-| `/api/admin/messages` | `GET` / `PATCH` / `POST` / `DELETE` | `GET`：支持 `?page=&pageSize=&status=&q=` 服务端分页搜索；`PATCH`：更新单条状态/星标/备注；`POST`：`action: "batch"` 批量标已读/星标/软删除；`DELETE`：软删除进回收站并记录可撤销审计 |
+| `/api/admin/knowledge` | `GET` / `PATCH` / `PUT` / `POST` / `DELETE` | `PATCH` 单条保存，版本冲突返回 409，`unanswered-radar` 聚合盲区。`GET`/`PUT`：拉取与保存知识库（删除条目自动进入 30 天回收站）；`POST` 支持 11 种 `action`（`promote`、`test-match`、`reset-kb`、`ai-generate`、`ai-expand-cache`、`ai-promote`、`save-cache-alts`、`organizer-*`）；`DELETE`：软删除单条或清空缓存 |
+| `/api/admin/messages` | `GET` / `PATCH` / `POST` / `DELETE` | `POST` 支持 `draft-reply` 和 `reply`。Resend 成功后保存线程并标为已回复。`GET`：支持 `?page=&pageSize=&status=&q=` 服务端分页搜索；`PATCH`：更新单条状态/星标/备注；`POST`：`action: "batch"` 批量标已读/星标/软删除；`DELETE`：软删除进回收站并记录可撤销审计 |
 | `/api/admin/ops` | `PUT` / `POST` | `PUT`（**`[428 Reauth]`**）：保存加密 Token/Webhook、安全审核开关与敏感词、**邮件通知开关 `emailNotificationsEnabled`** 等；`POST`：支持测试双通道推送或手动触发巡检简报 |
+| `/api/admin/device-pair` | `GET` / `POST` | owner 生成两分钟一次性配对链接。公开兑换限每 IP 每五分钟 10 次。设备令牌不能替代管理员登录 |
 | `/api/admin/device-gate` | `GET` | **Stealth 404 门禁兑换与 App 健康探针**：`?app_key=...&probe=1` 返回 `{ ok: true }`；`?app_key=...` 签发 30 天 App Cookie；`?invite=...` 核销浏览器邀请码；其余返回高仿 Next.js 404 |
 | `/api/admin/web-access` | `GET` / `PUT` / `POST` / `DELETE` | **网页隐身门禁治理**（写操作限 App + `owner` 权限，`PUT` 开关受 **`[428 Reauth]`** 保护）：管理门禁开关、5 分钟一次性设备邀请链接与授权设备撤销 |
 | `/api/admin/app-update` | `GET` | **4 平台更新清单与私有 Release 代理**（需客户端 App 或有效 `feedToken`）：支持 `format=full` / `format=tauri` / `format=altstore` 与 `?download=<asset>&token=<feedToken>` 预签名 S3 302 重定向 |
@@ -807,7 +813,7 @@ flowchart LR
 ### 10.2 Stealth 404 门禁、可信 IP 提取与 HTTP 安全头（`proxy.ts` · `client-ip.ts` · `next.config.ts`）
 - **Stealth 404 隐身门禁**：当生产环境配置 `BRIDGE_APP_KEY` 后，未持 `caelsen_bridge_app` / `x-bridge-app-key` 或 `caelsen_device_pass` 的公网浏览器访问 `/admin` 或 `/api/admin/*` 一律返回高仿 Next.js 404；浏览器邀请码 5 分钟有效（24 字节随机码，设备白名单上限 50 台，支持 1/7/30/90/365 天有效期）。
 - **防伪造可信 IP 提取（`getTrustedClientIp`）**：生产环境仅信任平台注入头（`x-vercel-forwarded-for` → `cf-connecting-ip` → `x-real-ip`）并通过 `node:net` `isIP()` 校验，彻底阻止攻击者伪造 `x-forwarded-for` 绕过限流。
-- **全站 6 项 HTTP 安全响应头**：`next.config.ts` 为 `/:path*` 下发 `HSTS`、`X-Content-Type-Options: nosniff`、`Referrer-Policy`、`X-Frame-Options: SAMEORIGIN`、`Permissions-Policy` 及动态拼接 `NEXT_PUBLIC_MEDIA_BASE_URL` 的 `Content-Security-Policy-Report-Only`。
+- **全站 6 项 HTTP 安全响应头**：`next.config.ts` 为 `/:path*` 下发 `HSTS`、`X-Content-Type-Options: nosniff`、`Referrer-Policy`、`X-Frame-Options: SAMEORIGIN`、`Permissions-Policy` 及动态拼接 `NEXT_PUBLIC_MEDIA_BASE_URL` 的 `Content-Security-Policy`。
 
 ### 10.3 RBAC 双角色、分层会话、Step-Up 二次验证与找回体系（`auth.ts` · `auth-store.ts`）
 - **双角色访问控制（`AdminRole = "owner" | "readonly"`）**：
@@ -824,9 +830,9 @@ flowchart LR
 ### 10.5 三模持久化架构、PostgreSQL 表结构与自动迁移（`db/` + `storage/`）
 系统按 **`PostgreSQL (DATABASE_URL)` → `Upstash Redis` → `本地 .local-bridge-store.json`（`AsyncMutex` + 临时文件 `rename` 原子写，支持 `PORTFOLIO_LOCAL_STORE_PATH` 覆盖）** 三级优先级无缝运转，由 `src/lib/server/storage/` 下的 8 个模块化 Repo 统一封装：
 
-1. **PostgreSQL 7 张核心表（`src/lib/server/db/schema.ts` & `client.ts`）**：
-   - `messages`、`chat_logs`、`kb_entries`、`qa_cache`、`audit_logs`、`kv_configs`、`content_versions`；
-   - 首次连接调用 `ensurePgSchema()` 自动执行幂等建表 DDL（含 `deleted_at` 软删除列与查询索引），随后触发 `migrateRedisToPostgresOnce()` 将旧 Redis 中所有留言、对话日志、知识库、缓存、审计日志、文案版本及配置 Key 一次性幂等迁移至 Postgres（写入 `caelsen:bridge:pg_migrated_v1` 标记防止重复迁移）。
+1. **PostgreSQL 9 张核心表（`src/lib/server/db/schema.ts` & `client.ts`）**：
+   - `messages`、`chat_logs`、`kb_entries`、`qa_cache`、`audit_logs`、`kv_configs`、`content_versions`、`message_replies`、`site_analytics_daily`；
+   - 首次连接调用 `ensurePgSchema()` 探测表与列。结构就绪时跳过 DDL，否则执行初始化及旧数据迁移。增量 SQL 只维护在 `drizzle/0002_golden_upgrade.sql`，历史迁移保持不变。连接池上限 5，连接超时 8 秒。
 2. **Upstash Redis 原子数据结构与 Key 治理**：
    - 留言采用 Hash + ZSET（`messages:map` / `messages:idx` / `messages:trash_idx`）、对话与审计日志采用 List（`chat_logs:list` / `audit_logs`）、统计采用 Hash 原子自增（`stats:hash`），彻底消除读-改-写并发覆盖丢数据风险；
    - 完整覆盖配置、知识库、缓存、整理器（30 条日志 + 3 份快照）、近 20 版文案历史与草稿、巡检状态（`health_watch_state`）、备份状态（`backup_state`）、动态鉴权（`auth_state`）与隐身门禁（`web_access`）。
@@ -841,6 +847,8 @@ flowchart LR
 ---
 
 ## 11. Deep Bridge 后台管理系统 (`/admin`)
+
+Web 后台切换标签与离开页面时检查未保存编辑。来信搜索下沉服务端，站内回复需配置 Resend 发信域名。每日整理任务清除 PostgreSQL 超过 180 天的聊天和审计日志。
 
 `/admin` 配置了 `robots: { index: false, follow: false }` 与独立深海舰桥图标，采用 **Deep-Ocean Apple Weather iOS 27 单色深海美学 + WebGL2 45° 镜面高光 Liquid Glass** 视觉体系与精简 **5-Tab 控制台架构**（`overview` / `messages` / `knowledge` / `content` / `settings`）：
 - **企业级全局交互与外观基建（`AdminBridgeApp.tsx`）**：
@@ -880,8 +888,8 @@ flowchart LR
 
 ## 12. Deep Bridge 跨端原生客户端（Apple SwiftUI & Tauri v2）与发布更新管线
 
-为使 Deep Bridge 控制台在日常运维中具备原生桌面/移动体验并与网页 Stealth 404 门禁形成安全闭环，仓库并行维护两套原生客户端工程：
-1. **Tauri v2 四端客户端（`apps/deep-bridge/`，v0.2.0）**：一套代码覆盖 macOS / Windows / Android / iOS，根目录可通过 `npm run bridge:dev` / `npm run bridge:build` 快捷调用；
+**Apple Native 是唯一主力原生客户端。** 12.1–12.4 记录归档客户端的维护边界与历史实现，12.5 描述原生苹果端。
+1. **Tauri v2（归档）** — 仅保留 P0 安全修补。限制控制台域名、IPC 来源与导出后缀，Android 更新要求可信下载源和 SHA-256。
 2. **Apple Native 原生 SwiftUI 客户端（`apps/apple-native/`，Swift 6 Multiplatform）**：面向 iOS 26/27 与 macOS 26/27 深度打造的零 WebView 原生控制台，具备系统级 Liquid Glass 与 100% 控制台功能对等。
 
 ### 12.1 四平台启动架构与环境适配（`apps/deep-bridge/src/main.ts`）
@@ -908,7 +916,7 @@ flowchart LR
 - **零残留自动清理（`run_cleanup`）**：对比 `app_data_dir/last_version.txt` 识别版本升级，每次启动与更新安装前自动清空 `app_cache_dir/updates/` 与桌面临时安装目录；检测到跨版本升级时额外清理旧版 WebView 缓存目录并生成 `CleanupReport` 展示在后台。
 
 ### 12.4 GitHub Actions 四端自动化 CI/CD（`.github/workflows/build-deep-bridge-app.yml`）
-- 推送 `bridge-v*` Tag 或手动触发 `workflow_dispatch` 时，并行运行 4 个构建 Job：
+- 仅在手动触发 `workflow_dispatch` 时运行下列构建，推送标签不会触发。
   1. `build-macos`（`macos-latest`）：编译 `aarch64-apple-darwin` `.dmg` 与 `.app.tar.gz` + `.sig` 签名包；
   2. `build-windows`（`windows-latest`）：编译 NSIS `.exe`（含 `.sig`）与 `.msi`；
   3. `build-android`（`ubuntu-latest`）：安装 Android SDK 35 / NDK 27.2，执行图标替换与 `patch-android-updater.mjs` 补丁，使用持久化 Keystore 完成 `zipalign` 与 `apksigner` 签名验证；
@@ -916,16 +924,18 @@ flowchart LR
 - 聚合 `release` Job 自动计算各端安装包 SHA-256 与文件大小，生成 `latest.json` 与 `altstore-source.json` 并发布至 GitHub Release。
 
 ### 12.5 Apple Native 原生 SwiftUI 客户端（`apps/apple-native/` · iOS 26/27 & macOS 26/27）
-在 `apps/apple-native/` 中独立维护了一套基于 **Swift 6 + SwiftUI Multiplatform** 的零 WebView 原生苹果端控制台（20 个 Swift 源文件，约 10,600 行），与 Tauri 客户端零侵入并行运行，直连 `/api/admin/*`：
+主力控制台基于 Swift 6 和 SwiftUI，最低系统为 iOS 18 / macOS 15。详见 [原生端操作与验证](../blueprints/apple-native/README.md)。
+- **配对与缓存** — 两分钟一次性配对码换取可吊销设备令牌。启用生物锁后先解锁再拉取 bootstrap，后台满 30 秒后重锁。网络不可达时可读取与服务器绑定的 AES-GCM 快照，退出登录清除缓存。
+- **接口** — 兼容两种二次验证字段，区分门禁与业务 404，支持来信与审计分页、回信及漏斗概览。
 - **真·系统级 Liquid Glass 与深海单色视觉（`DeepOceanTheme.swift` + `RootShellView.swift`）**：
   - 在 iOS 26/27 & macOS 26/27 SDK 下直接调用系统原生 `.glassEffect()` 与 `GlassEffectContainer`，搭配 iPhone 底部悬浮液态玻璃 `TabView`（滚动自动收起）、macOS 透明侧栏 `NavigationSplitView` 以及原生 **Swift Charts** 7 日 AI 对话与省流柱状图；
   - 统一深海表单卡片（Deep-Ocean Form Cards）与 Apple Weather 风格单色克制排版。
 - **原生安全、钥匙串与生物识别（`KeychainStore.swift` + `BiometricLock.swift` + `BridgeAPIClient.swift`）**：
   - `BRIDGE_APP_KEY` 与服务端地址安全存储于 **Apple Keychain**（`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`），自动附带 `x-bridge-app-key` 穿透网页 Stealth 404 门禁；
-  - 集成 **Face ID / Touch ID / Optic ID**（`LocalAuthentication`）快速解锁与敏感变更二次验证（Step-Up Reauth）；完整封装 `BridgeAPIClient` 对接全部 17 个后台 API 及 `428` 拦截。
+  - 集成 **Face ID / Touch ID / Optic ID**（`LocalAuthentication`）快速解锁与敏感变更二次验证（Step-Up Reauth）；由 `BridgeAPIClient` 统一处理 `401/404/428`。
 - **本机 Ollama 独立隔离客户端（`LocalOllamaClient.swift`）**：
   - 独立管理本机/局域网 Ollama 探测、模型推荐与仅用于知识库运维的离线推理，与线上公开站的云端 AI 配置彻底隔离，绝不影响 Vercel 公开访客对话。
-- **5 大功能模块 100% 对等**：
+- **五个业务模块**
   - `OverviewView`（KPI + Swift Charts）、`MessagesView`（收件箱批量/AI 日志）、`KnowledgeView` + `KnowledgeAiSheets`（规范分类排序 + 5 分钟最近编辑置顶 + 3-Tab AI 整理器 + Deep-Link 聚焦）、`ContentCmsView`（双语分区 CMS + 历史回滚与草稿预览）、`SettingsView` + `AuditBackupView` + `PasswordSecurityView` + `TrashSheetView`（含 7 项官方云端预设、按服务商独立密钥、模型自动发现与测试门禁）。
 
 ---
@@ -970,15 +980,18 @@ flowchart LR
   - **每日简报**：每天 `09:00 (Asia/Shanghai)` 自动汇总近 24 小时对话次数、知识库/缓存省流命中率、新增与未读留言数及存储异常次数，推送不超过 3 行的精简简报。
 
 ### 14.4 自动化测试金字塔与 Web CI 门禁（`tests/` · `.github/workflows/web-ci.yml`）
-- **Vitest 单元测试与集成测试（10 个套件，59 条用例全量覆盖）**：
+- **Vitest 单元测试与集成测试（11 个套件，79 条用例全量覆盖）**：
   - `tests/unit/crypto-totp.test.ts`：AES-256-GCM 加解密、5 域 HMAC 令牌、RFC 6238 TOTP 与恢复码校验；
   - `tests/unit/knowledge-moderation.test.ts`：Tier-0 反混淆归一化、11 类护盾、KB 检索评分与防劫持护栏；
   - `tests/unit/chat-commands.test.ts`：0-Token Ocean Copilot 中英文自然语言指令、`/` 斜杠命令解析与长问题防误触护栏；
   - `tests/unit/client-ip-ratelimit.test.ts`：可信平台头 IP 提取、本地与降级限流窗口、高危冷却；
   - `tests/unit/p0-reliability.test.ts` / `p1-efficiency-security.test.ts` / `p2-observability-backup.test.ts`：巡检状态机、版本预览、审计回滚、回收站、Step-Up 428、CSV 公式转义、AI 成本估算与每周备份；
   - `tests/integration/api-chat.test.ts`、`api-contact-auth-rbac.test.ts`、`storage-concurrency.test.ts`：API 签名轮次校验、RBAC 权限拒绝、高并发追加写不丢失与分页校验。
-- **Playwright E2E 冒烟测试（`tests/e2e/smoke.spec.ts`）**：验证首页渲染、语言切换与 `/admin` 门禁连通性。
-- **GitHub Actions Web CI（`.github/workflows/web-ci.yml`）**：每次推送或 PR 至 `main` 自动执行 `npm run lint` → `npm run typecheck`（`next typegen && tsc --noEmit`）→ `npm test` → `npm run build` 四重质量门禁。
+  - `tests/unit/golden-upgrade.test.ts` 覆盖数据库配置、签名 SSE、设备与知识库并发写、分布式限流、回信、统计和备份预检。邮件发送与 Redis 限流在测试中模拟。
+- **Playwright** — 先运行 `npm run build`，再运行 `npm run test:e2e`。默认启动 127.0.0.1 的 11622 端口并使用临时存储，验证首页与 SEO、语言与简历、签名对话及刷新恢复、匿名统计、普通与隐身 404。
+- **Web CI** — 依次运行脱敏校验、生产依赖审计、ESLint、`next typegen && tsc --noEmit`、Vitest、生产构建和 Chromium E2E。覆盖率单独运行 `npm run test:coverage`。
+- **Apple CI** — 在 macOS 上运行 `xcodebuild build test`。独立的 `DeepBridgeTests` 覆盖错误分类、解码、Ollama JSON 提取和服务器地址规范化。
+- **归档客户端** — `cargo test --locked --manifest-path apps/deep-bridge/src-tauri/Cargo.toml`，依赖真实 Ollama 的测试默认忽略。
 
 ---
 
@@ -1045,6 +1058,6 @@ npm run bridge:dev          # 启动 Deep Bridge 桌面客户端开发态
 - **新增项目 SVG 原理图**：在 `src/components/ocean/projects/RepoSchematicSvg.tsx` 的 `RepoSchematicSvg` 函数中按仓库名称关键词新增分支即可。
 
 ### 15.5 架构演进方向
-1. **CSP 策略收紧**：当前 `next.config.ts` 下发 `Content-Security-Policy-Report-Only`，后续稳定采集报告后可切换为强制 `Content-Security-Policy` 并移除脚本 `'unsafe-inline'`/`'unsafe-eval'` 放行。
-2. **静态母带 CDN 剥离**：将 `public/cinema/raw/` 及高码率媒体迁移至独立对象存储并配合 `NEXT_PUBLIC_MEDIA_BASE_URL` 加速全球访问。
+1. **CSP 策略收紧** — 已启用强制 CSP，后续评估移除脚本 `'unsafe-inline'` 和 `'unsafe-eval'`。
+2. **媒体外置** — `scripts/upload-media-s3.ts` 支持 R2/S3。确认存储桶和公网域名后再执行上传与切换，验证前保留本地媒体。
 3. **单一数据源**：当前运行态主站与后台完全由 `src/lib/site-content.ts`（`DEFAULT_SITE_CONTENT`）与 CMS 覆盖层驱动（旧版静态快照 `src/config/site.ts` 已彻底清理）；修改默认文案时统一修改 `src/lib/site-content.ts`。

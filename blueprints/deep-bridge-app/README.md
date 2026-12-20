@@ -1,4 +1,7 @@
-# Deep Bridge 四端原生控制台 App 开发蓝图（Tauri v2 + Rust）
+# Deep Bridge 四端原生控制台 App 开发蓝图（Tauri v2 + Rust · Archived / Legacy）
+
+> **维护状态：已冻结归档（Legacy Reference）**
+> 自 2026-12 起，主力原生控制台已全面切换至 [`blueprints/apple-native/`](../apple-native/README.md)（Swift 6 + SwiftUI Multiplatform 原生苹果端）。本目录仅保留 Tauri v2 四端架构历史参考与基础安全加固模式，CI 发布工作流已改为仅 `workflow_dispatch` 手动触发。
 
 本目录提炼了 **Deep Bridge** 跨端原生管理客户端（支持 **macOS / Windows / Android / iOS** 四端）的核心工程架构、原生桥接代码、Android 更新补丁与 4 平台 GitHub Actions 自动构建模板。完整设计上下文可对照查阅 [`docs/DEVELOPMENT.md` 第 12 章](../../docs/DEVELOPMENT.md#12-deep-bridge-跨端原生客户端apple-swiftui--tauri-v2与发布更新管线)。
 

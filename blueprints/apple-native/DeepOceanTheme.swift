@@ -1,11 +1,12 @@
 import SwiftUI
+import CoreImage.CIFilterBuiltins
 #if os(iOS)
 import UIKit
 #elseif os(macOS)
 import AppKit
 #endif
 
-// MARK: - Deep-Ocean Monochrome Palette (aligned with Ocean Portfolio & Apple Weather)
+// MARK: - Deep-Ocean Monochrome Palette (aligned with caelsen.vercel.app & Apple Weather)
 
 enum DeepOceanPalette {
     static let abyssTop = Color(red: 0.016, green: 0.075, blue: 0.133)        // #041322
@@ -59,7 +60,7 @@ struct DeepOceanBackdrop: View {
                 endRadius: 520
             )
 
-            // Whisper-warm golden sunset horizon glow echoing the 0m sunlit ocean surface
+            // Whisper-warm golden sunset horizon glow echoing caelsen.vercel.app 0m surface
             RadialGradient(
                 colors: [
                     Color(red: 0.992, green: 0.804, blue: 0.420).opacity(0.095),
@@ -203,26 +204,6 @@ struct DeepLiquidGlassModifier<S: InsettableShape>: ViewModifier {
     }
 }
 
-/// Groups sibling Liquid Glass controls so Apple's native engine merges & morphs their optics.
-struct DeepGlassGroup<Content: View>: View {
-    var spacing: CGFloat = 12
-    @ViewBuilder var content: () -> Content
-
-    var body: some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, macOS 26.0, *) {
-            GlassEffectContainer(spacing: spacing) {
-                content()
-            }
-        } else {
-            content()
-        }
-        #else
-        content()
-        #endif
-    }
-}
-
 /// Apple Pro frameless hierarchical SF Symbol (zero colored square box clutter).
 struct DeepGlassIconWell: View {
     let systemName: String
@@ -251,6 +232,136 @@ enum OceanDepthSpectrum {
         case "1600m": return Color(red: 0.145, green: 0.388, blue: 0.820) // #2563D1 午夜深蓝
         default:      return Color(red: 0.275, green: 0.298, blue: 0.720) // #464CB8 渊底深靛
         }
+    }
+}
+
+/// Unified responsive breakpoints across iPhone, iPad mini/Air/Pro (portrait & landscape), and macOS.
+enum DeepLayoutMetrics {
+    /// Width threshold (`>= 900 pt`) for Mac-grade 2-column split workspaces on iPadOS:
+    /// - iPad Pro/Air 13": Portrait (1024-1032pt) & Landscape (1366-1376pt) -> Split
+    /// - iPad Pro/Air 11", iPad (10.9"), iPad mini (8.3"): Landscape (1133-1194pt) -> Split; Portrait (744-834pt) -> Focused Single-Column
+    /// - iPhone & narrow Split View / Stage Manager windows (< 900pt) -> Compact Single-Column
+    static let splitWorkspaceMinWidth: CGFloat = 900
+
+    /// Comfortable reading width for single-column iPad portrait (744-899pt) so forms never stretch edge-to-edge.
+    static let portraitReadingMaxWidth: CGFloat = 720
+
+    static func useSplitWorkspace(width: CGFloat) -> Bool {
+        #if os(macOS)
+        return true
+        #else
+        return width >= splitWorkspaceMinWidth
+        #endif
+    }
+}
+
+/// Unified full-bleed Deep Ocean modal sheet container.
+/// Eliminates macOS NavigationStack grey `#2B2B2B` titlebar/footer chrome and iOS grey sheet backdrops.
+struct DeepOceanSheetContainer<Content: View, Trailing: View>: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let title: String
+    let closeLabel: String
+    let macMinWidth: CGFloat
+    let macMinHeight: CGFloat
+    @ViewBuilder let trailing: () -> Trailing
+    @ViewBuilder let content: () -> Content
+
+    init(
+        title: String,
+        closeLabel: String = "关闭",
+        macMinWidth: CGFloat = 520,
+        macMinHeight: CGFloat = 420,
+        @ViewBuilder trailing: @escaping () -> Trailing,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.title = title
+        self.closeLabel = closeLabel
+        self.macMinWidth = macMinWidth
+        self.macMinHeight = macMinHeight
+        self.trailing = trailing
+        self.content = content
+    }
+
+    init(
+        title: String,
+        closeLabel: String = "关闭",
+        macMinWidth: CGFloat = 520,
+        macMinHeight: CGFloat = 420,
+        @ViewBuilder content: @escaping () -> Content
+    ) where Trailing == EmptyView {
+        self.init(
+            title: title,
+            closeLabel: closeLabel,
+            macMinWidth: macMinWidth,
+            macMinHeight: macMinHeight,
+            trailing: { EmptyView() },
+            content: content
+        )
+    }
+
+    var body: some View {
+        #if os(macOS)
+        ZStack {
+            DeepOceanBackdrop()
+
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    Text(title)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(DeepOceanPalette.inkPrimary)
+                    Spacer()
+                    trailing()
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(DeepOceanPalette.inkSecondary)
+                            .frame(width: 26, height: 26)
+                            .background(Color.white.opacity(0.09), in: Circle())
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(DeepOceanPalette.glacierIce.opacity(0.14), lineWidth: 0.75)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .keyboardShortcut(.cancelAction)
+                    .help(closeLabel)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
+
+                Divider().overlay(DeepOceanPalette.glacierIce.opacity(0.10))
+
+                content()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(minWidth: macMinWidth, minHeight: macMinHeight)
+        .presentationBackground(DeepOceanPalette.abyssBottom)
+        .preferredColorScheme(.dark)
+        #else
+        NavigationStack {
+            ZStack {
+                DeepOceanBackdrop()
+                content()
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(closeLabel) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    trailing()
+                }
+            }
+        }
+        .presentationBackground(DeepOceanPalette.abyssBottom)
+        .preferredColorScheme(.dark)
+        #endif
     }
 }
 
@@ -330,5 +441,19 @@ enum DeepClipboard {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         #endif
+    }
+}
+
+@MainActor
+enum DeepQRCodeGenerator {
+    private static let context = CIContext()
+
+    static func makeImage(from text: String) -> CGImage? {
+        guard !text.isEmpty else { return nil }
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage else { return nil }
+        return context.createCGImage(output, from: output.extent)
     }
 }

@@ -4,6 +4,22 @@
 
 ---
 
+## [2026-12-20] — 全项目 0→1 深度审计与五阶段企业级加固（Phase 1–5）
+
+- **Phase 1 · 安全与契约加固**：PostgreSQL 读取故障改为 Fail-Closed 抛出而非静默返回空值；新增出站 URL SSRF 防护与跨域名已存 API Key 防外泄校验；`/api/admin/device-pair` 改为 `POST` + HTTP `428` Step-Up；`/api/admin/web-access` 只读角色脱敏待领邀请码；`/api/github/readme` 校验隐藏与私有仓库；修复 `/api/admin/auth/password` 2FA 契约与设置只读口令时保留 Owner 会话，并补齐 Apple Native 2FA 与收件箱分页契约。
+- **Phase 2 · 数据一致性与双端对齐**：备份恢复增加白名单清洗、版本留痕与缓存失效；定时任务 `organize-kb` 改为串行执行消除写竞争；移除 `SiteContentBridge` 重复拉取并修补消息冲突计数与 `listChatLogsSince` 盲区扫描；全面补齐 Web `/admin` 与 Apple Native `readonly` 角色写操作护栏、CMS `409` 版本冲突重同步、TOTP 二维码渲染与 iPhone 设置二级直达。
+- **Phase 3 · 官网零降级体验与无障碍打磨**：在 100% 保留 0m 海面循环视频、桌面粒子循环、3D 环幕与液态玻璃呼吸动效前提下，新增首屏身份副标题与 1-Page CV 入口、隔离 A4 PDF 简历打印视图、修复移动端抽屉精简模式与 `inert` 焦点陷阱、全量替换文本 `drop-shadow` 为原生 `[text-shadow]`、补齐命令面板键盘导航与弹窗 ARIA 语义，并减少静止帧布局读取开销。
+- **Phase 4 · 仓库瘦身与历史残留清理**：彻底移除已归档 Tauri 在 Web/API 侧的残留（删除 `/api/admin/app-update`、`AppUpdateCard`、`bridge-native.ts` 与根脚本 `bridge:dev`/`bridge:build`），清理死代码与无效 CSS 规则，统一日期/导出工具与双端 AI Token 成本口径（净减 1,747 行）。
+- **Phase 5 · 企业级打磨与测试门禁**：生产 CSP 移除 `'unsafe-eval'`；`/api/health` 对外收敛为最小状态体，详细诊断仅对管理员开放；`/api/telemetry` 增加维度白名单校验；`src/proxy.ts` 改用轻量 `isWebGateEnabled()`；Apple Native 新增 macOS 菜单栏状态常驻（`MenuBarExtra`）、Dock/iOS 未读角标同步、备份 Dry-Run/恢复与分享导出、近 14 日访客盲区雷达及 iOS CI 编译门禁；新增安全与接口集成测试使 Vitest 达 13 套件 / 94 条用例（总覆盖率提升至 55.66%）。
+
+## [2026-12-17] — Caelsen Portfolio & Deep Bridge · Batch 1–4
+
+- **运行与观测** — Vercel 配置切到 `sin1`，规范 PostgreSQL TLS 参数，冷启动先检查表和列。修复预览页动态渲染，定时任务上报失败，Sentry 补充堆栈与版本。
+- **访问控制** — 强制 CSP，限制浏览器错误上报来源、体积和频率。Apple Native 支持两分钟配对、独立设备吊销、后台超时重锁及加密离线快照。Tauri 完成安全补丁后冻结，发布工作流只允许手动触发。
+- **访客体验** — 新增 OG、站点地图、简历打印、精简直达与项目列表。AI 对话支持 SSE、停止生成、刷新恢复及带入联系表单。保留媒体本地回退。
+- **运维与数据** — 来信支持跨页搜索、起草和回信，知识库单条编辑校验版本，备份支持预检和二次验证恢复。新增匿名下潜统计、PostgreSQL 日志保留策略及迁移 `0002_golden_upgrade.sql`。
+- **验证** — 新增 macOS `DeepBridgeTests` 与 CI，扩展 Vitest 覆盖范围及 Chromium E2E。生产依赖审计纳入 Web CI。
+
 ## [2026-12-16] — Apple Native SwiftUI 控制台、云端 AI 隔离重构与死代码清理
 
 ### 原生苹果端 SwiftUI 全功能控制台（`apps/apple-native/`）

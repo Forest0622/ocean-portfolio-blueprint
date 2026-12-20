@@ -1,11 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
   WEB_DEVICE_COOKIE_NAME,
-  getWebAccessState,
-  isBridgeAppRequest,
+  isBridgeAppAuthorizedAsync,
   isWebDeviceAuthorized,
+  isWebGateEnabled,
   isWebGateEnforced,
-  verifyUpdateFeedToken,
   verifyWebDeviceToken,
 } from "@/lib/server/web-access";
 
@@ -34,9 +33,8 @@ export async function proxy(request: NextRequest) {
 
   if (
     pathname === "/api/admin/device-gate" ||
-    pathname === "/admin/icon.svg" ||
-    (pathname === "/api/admin/app-update" &&
-      verifyUpdateFeedToken(request.nextUrl.searchParams.get("token")))
+    (pathname === "/api/admin/device-pair" && request.method === "POST") ||
+    pathname === "/admin/icon.svg"
   ) {
     return NextResponse.next();
   }
@@ -45,13 +43,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Four-platform Deep Bridge App clients bypass the web device gate
-  if (isBridgeAppRequest(request)) {
+  // Authorized native / paired Deep Bridge clients bypass the web device gate
+  if (await isBridgeAppAuthorizedAsync(request)) {
     return NextResponse.next();
   }
 
-  const state = await getWebAccessState();
-  if (!state.gateEnabled) {
+  if (!(await isWebGateEnabled())) {
     return NextResponse.next();
   }
 

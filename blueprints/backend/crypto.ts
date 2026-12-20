@@ -3,11 +3,19 @@ import crypto from "node:crypto";
 const ENC_PREFIX = "enc:v1:";
 
 function deriveKey(purpose: string): Buffer {
-  const seed =
-    process.env.ADMIN_SESSION_SECRET?.trim() ||
-    process.env.ADMIN_PASSWORD?.trim() ||
-    "caelsen-local-dev-secret-change-me";
-  return crypto.createHash("sha256").update(`${purpose}::${seed}`).digest();
+  const explicitSecret = process.env.ADMIN_SESSION_SECRET?.trim();
+  const isProd = process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
+  if (explicitSecret) {
+    return crypto.createHash("sha256").update(`${purpose}::${explicitSecret}`).digest();
+  }
+  if (isProd) {
+    throw new Error(
+      "ADMIN_SESSION_SECRET must be configured in production (refusing insecure fallback)."
+    );
+  }
+  const devSeed =
+    process.env.ADMIN_PASSWORD?.trim() || "caelsen-local-dev-secret-change-me";
+  return crypto.createHash("sha256").update(`${purpose}::${devSeed}`).digest();
 }
 
 export function encryptSecret(plaintext: string): string {

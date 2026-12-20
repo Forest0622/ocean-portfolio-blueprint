@@ -25,9 +25,6 @@ export interface TransitionAnchors {
 
 export const LANDSCAPE_FRAME_COUNT = 72;
 export const PORTRAIT_FRAME_COUNT = 48;
-export const DIVE_FRAME_COUNT = LANDSCAPE_FRAME_COUNT;
-export const DESCENT_FRAME_COUNT = LANDSCAPE_FRAME_COUNT;
-export const ABYSS_FRAME_COUNT = LANDSCAPE_FRAME_COUNT;
 export const PORTRAIT_ASPECT_THRESHOLD = 0.87;
 
 const MEDIA_BASE = (process.env.NEXT_PUBLIC_MEDIA_BASE_URL ?? "").replace(/\/$/, "");
@@ -59,11 +56,6 @@ export const DIVE_SCROLL_VH = DIVE_RUNWAY_VH - 100; // 210vh of pinned dive trav
 export const MOBILE_BREAKPOINT_PX = 768;
 export const MOBILE_DIVE_RUNWAY_VH = 240; // Tighter 240svh dive travel on mobile
 export const MOBILE_DIVE_SCROLL_VH = MOBILE_DIVE_RUNWAY_VH - 100; // 140vh pinned dive travel on mobile
-
-export const MIDWATER_RUNWAY_VH = 235; // 135vh pinned midwater descent travel (desktop)
-export const MOBILE_MIDWATER_RUNWAY_VH = 175;
-export const ABYSS_RUNWAY_VH = 245; // 145vh pinned abyss descent travel (desktop)
-export const MOBILE_ABYSS_RUNWAY_VH = 180;
 
 export const DIVE_VIDEO_ASPECT = 16 / 9;
 export const PORTRAIT_VIDEO_ASPECT = 9 / 16;
@@ -415,11 +407,4 @@ export function getSequenceFrameUrl(
         : "abyss-frames";
   const folder = withMediaBase(`/cinema/${variant}/${base}`);
   return `${folder}/f${String(clamped).padStart(3, "0")}.webp`;
-}
-
-export function getDiveFrameUrl(
-  index: number,
-  variant: OceanMediaVariant = "landscape"
-): string {
-  return getSequenceFrameUrl("dive", index, variant);
 }

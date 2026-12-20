@@ -4,6 +4,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
@@ -128,5 +129,41 @@ export const contentVersionsTable = pgTable(
   (table) => [
     index("content_versions_version_idx").on(table.version),
     index("content_versions_created_at_idx").on(table.createdAt),
+  ]
+);
+
+export const messageRepliesTable = pgTable(
+  "message_replies",
+  {
+    id: text("id").primaryKey(),
+    messageId: text("message_id").notNull(),
+    toEmail: text("to_email").notNull(),
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    sentByRole: text("sent_by_role").notNull().default("owner"),
+    providerId: text("provider_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("message_replies_message_id_idx").on(table.messageId),
+    index("message_replies_created_at_idx").on(table.createdAt),
+  ]
+);
+
+export const siteAnalyticsDailyTable = pgTable(
+  "site_analytics_daily",
+  {
+    dateKey: text("date_key").notNull(),
+    metric: text("metric").notNull(),
+    dimension: text("dimension").notNull().default(""),
+    count: integer("count").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      name: "site_analytics_daily_pkey",
+      columns: [table.dateKey, table.metric, table.dimension],
+    }),
+    index("site_analytics_daily_date_idx").on(table.dateKey),
   ]
 );
