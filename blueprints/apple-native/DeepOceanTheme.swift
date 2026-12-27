@@ -100,18 +100,6 @@ struct DeepWeatherCardModifier: ViewModifier {
                 ZStack {
                     shape.fill(.ultraThinMaterial).opacity(0.45)
                     shape.fill(DeepOceanPalette.cardFill)
-                    if let accentGlow {
-                        RadialGradient(
-                            colors: [
-                                accentGlow.opacity(0.13),
-                                accentGlow.opacity(0.03),
-                                .clear,
-                            ],
-                            center: .topLeading,
-                            startRadius: 4,
-                            endRadius: 150
-                        )
-                    }
                 }
             )
             .clipShape(shape)
@@ -120,7 +108,7 @@ struct DeepWeatherCardModifier: ViewModifier {
                     .strokeBorder(
                         LinearGradient(
                             colors: [
-                                (accentGlow ?? DeepOceanPalette.glacierIce).opacity(accentGlow == nil ? 0.18 : 0.24),
+                                DeepOceanPalette.glacierIce.opacity(0.16),
                                 DeepOceanPalette.glacierAccent.opacity(0.05),
                                 Color.white.opacity(0.02),
                             ],
@@ -130,7 +118,7 @@ struct DeepWeatherCardModifier: ViewModifier {
                         lineWidth: 0.75
                     )
             )
-            .shadow(color: Color.black.opacity(0.22), radius: 18, x: 0, y: 10)
+            .shadow(color: Color.black.opacity(0.20), radius: 16, x: 0, y: 8)
     }
 }
 
@@ -218,6 +206,63 @@ struct DeepGlassIconWell: View {
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(color)
             .frame(width: 24, height: 24, alignment: .center)
+    }
+}
+
+/// Pure-vector Windows 11 minimal 2x2 geometric four-pane logo.
+struct Win11LogoShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let gap = max(1.4, rect.width * 0.115)
+        let cellW = (rect.width - gap) / 2
+        let cellH = (rect.height - gap) / 2
+        let radius = max(1.0, min(cellW, cellH) * 0.14)
+
+        let origins: [(CGFloat, CGFloat)] = [
+            (rect.minX, rect.minY),
+            (rect.minX + cellW + gap, rect.minY),
+            (rect.minX, rect.minY + cellH + gap),
+            (rect.minX + cellW + gap, rect.minY + cellH + gap),
+        ]
+        for (x, y) in origins {
+            path.addRoundedRect(
+                in: CGRect(x: x, y: y, width: cellW, height: cellH),
+                cornerSize: CGSize(width: radius, height: radius)
+            )
+        }
+        return path
+    }
+}
+
+/// Calm, frameless platform mark for LAN Ollama hosts (Apple logo / Win11 4-pane / generic computer).
+struct OllamaPlatformIcon: View {
+    let kind: OllamaHostKind
+    var isSelected: Bool = false
+    var isOnline: Bool = true
+
+    private var iconColor: Color {
+        if isSelected { return DeepOceanPalette.glacierIce }
+        return isOnline ? DeepOceanPalette.inkPrimary.opacity(0.86) : DeepOceanPalette.inkTertiary
+    }
+
+    var body: some View {
+        Group {
+            switch kind {
+            case .mac:
+                Image(systemName: "apple.logo")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(iconColor)
+            case .windows:
+                Win11LogoShape()
+                    .fill(iconColor)
+                    .frame(width: 14.5, height: 14.5)
+            case .remote, .auto:
+                Image(systemName: "desktopcomputer")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(iconColor)
+            }
+        }
+        .frame(width: 24, height: 24, alignment: .center)
     }
 }
 
@@ -404,6 +449,401 @@ extension View {
         #else
         self
         #endif
+    }
+}
+
+// MARK: - Unified Prominent Save Controls (Top-Right Header + Floating Liquid Glass Bar)
+
+struct DeepProminentSavePill: View {
+    let title: String
+    let busyTitle: String
+    let icon: String
+    let isBusy: Bool
+    let isHighlighted: Bool
+    let isDisabled: Bool
+    let tint: Color
+    let action: () -> Void
+
+    init(
+        title: String,
+        busyTitle: String = "保存中…",
+        icon: String = "checkmark",
+        isBusy: Bool = false,
+        isHighlighted: Bool = true,
+        isDisabled: Bool = false,
+        tint: Color = DeepOceanPalette.sapphireAccent,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.busyTitle = busyTitle
+        self.icon = icon
+        self.isBusy = isBusy
+        self.isHighlighted = isHighlighted
+        self.isDisabled = isDisabled
+        self.tint = tint
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if isBusy {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(.white)
+                } else {
+                    Image(systemName: icon)
+                        .font(.caption.weight(.bold))
+                }
+                Text(isBusy ? busyTitle : title)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 6.5)
+            .foregroundStyle(isHighlighted ? Color.white : DeepOceanPalette.glacierIce)
+            .background(
+                Capsule()
+                    .fill(isHighlighted ? tint : tint.opacity(0.24))
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(
+                        isHighlighted
+                            ? DeepOceanPalette.glacierIce.opacity(0.45)
+                            : DeepOceanPalette.glacierAccent.opacity(0.32),
+                        lineWidth: 0.75
+                    )
+            )
+            .shadow(
+                color: isHighlighted ? tint.opacity(0.42) : .clear,
+                radius: 8,
+                y: 2
+            )
+            .opacity(isDisabled ? 0.45 : 1.0)
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled || isBusy)
+    }
+}
+
+/// Native toolbar-only action button for iOS 26/27 & macOS NavigationBar toolbars.
+/// Never draws a nested Capsule background so iOS Liquid Glass renders one single native glass pill.
+struct DeepToolbarActionButton: View {
+    let title: String
+    let busyTitle: String
+    let isBusy: Bool
+    let isHighlighted: Bool
+    let isDisabled: Bool
+    let tint: Color
+    let action: () -> Void
+
+    init(
+        title: String,
+        busyTitle: String = "保存中…",
+        isBusy: Bool = false,
+        isHighlighted: Bool = false,
+        isDisabled: Bool = false,
+        tint: Color = DeepOceanPalette.sapphireAccent,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.busyTitle = busyTitle
+        self.isBusy = isBusy
+        self.isHighlighted = isHighlighted
+        self.isDisabled = isDisabled
+        self.tint = tint
+        self.action = action
+    }
+
+    var body: some View {
+        if isHighlighted {
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, macOS 26.0, *) {
+                Button(action: action) {
+                    Text(isBusy ? busyTitle : title)
+                        .fontWeight(.semibold)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(tint)
+                .disabled(isDisabled || isBusy)
+            } else {
+                Button(action: action) {
+                    Text(isBusy ? busyTitle : title)
+                        .fontWeight(.semibold)
+                }
+                .tint(tint)
+                .disabled(isDisabled || isBusy)
+            }
+            #else
+            Button(action: action) {
+                Text(isBusy ? busyTitle : title)
+                    .fontWeight(.semibold)
+            }
+            .tint(tint)
+            .disabled(isDisabled || isBusy)
+            #endif
+        } else {
+            Button(action: action) {
+                Text(isBusy ? busyTitle : title)
+                    .fontWeight(.medium)
+            }
+            .disabled(isDisabled || isBusy)
+        }
+    }
+}
+
+struct DeepSplitHeaderBar<Trailing: View>: View {
+    let title: String
+    let subtitle: String?
+    let hasUnsavedChanges: Bool
+    let backTitle: String?
+    let onBack: (() -> Void)?
+    @ViewBuilder let trailing: () -> Trailing
+
+    init(
+        title: String,
+        subtitle: String? = nil,
+        hasUnsavedChanges: Bool = false,
+        backTitle: String? = nil,
+        onBack: (() -> Void)? = nil,
+        @ViewBuilder trailing: @escaping () -> Trailing
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.hasUnsavedChanges = hasUnsavedChanges
+        self.backTitle = backTitle
+        self.onBack = onBack
+        self.trailing = trailing
+    }
+
+    init(
+        title: String,
+        subtitle: String? = nil,
+        hasUnsavedChanges: Bool = false,
+        backTitle: String? = nil,
+        onBack: (() -> Void)? = nil
+    ) where Trailing == EmptyView {
+        self.init(
+            title: title,
+            subtitle: subtitle,
+            hasUnsavedChanges: hasUnsavedChanges,
+            backTitle: backTitle,
+            onBack: onBack,
+            trailing: { EmptyView() }
+        )
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                if let onBack {
+                    Button {
+                        DeepHaptics.light()
+                        onBack()
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "chevron.left")
+                                .font(.subheadline.weight(.semibold))
+                            if let backTitle, !backTitle.isEmpty {
+                                Text(backTitle)
+                                    .font(.subheadline.weight(.medium))
+                            }
+                        }
+                        .foregroundStyle(DeepOceanPalette.glacierAccent)
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 7) {
+                        Text(title)
+                            .font(.headline.weight(.semibold))
+                            .foregroundStyle(DeepOceanPalette.inkPrimary)
+                            .lineLimit(1)
+                        if hasUnsavedChanges {
+                            HStack(spacing: 4) {
+                                Circle()
+                                    .fill(DeepOceanPalette.warningDot)
+                                    .frame(width: 6, height: 6)
+                                Text("未保存")
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(DeepOceanPalette.warningDot)
+                            }
+                        }
+                    }
+                    if let subtitle, !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.caption2)
+                            .foregroundStyle(DeepOceanPalette.inkSecondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                trailing()
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+
+            Divider().overlay(DeepOceanPalette.glacierIce.opacity(0.10))
+        }
+    }
+}
+
+/// Unified Apple-style Level-2 submenu row (used on both macOS split detail hubs & iOS grouped lists).
+struct DeepSubmenuRowContent: View {
+    let icon: String
+    let jewel: Color
+    let title: String
+    let subtitle: String
+    let badgeText: String?
+    let badgeColor: Color
+    let showChevron: Bool
+
+    init(
+        icon: String,
+        jewel: Color,
+        title: String,
+        subtitle: String,
+        badgeText: String? = nil,
+        badgeColor: Color = DeepOceanPalette.inkSecondary,
+        showChevron: Bool = true
+    ) {
+        self.icon = icon
+        self.jewel = jewel
+        self.title = title
+        self.subtitle = subtitle
+        self.badgeText = badgeText
+        self.badgeColor = badgeColor
+        self.showChevron = showChevron
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            DeepGlassIconWell(systemName: icon, jewelColor: jewel, isActive: false)
+            VStack(alignment: .leading, spacing: 2.5) {
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(DeepOceanPalette.inkPrimary)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.caption2)
+                    .foregroundStyle(DeepOceanPalette.inkSecondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            if let badgeText, !badgeText.isEmpty {
+                Text(badgeText)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(badgeColor)
+                    .lineLimit(1)
+            }
+            if showChevron {
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(DeepOceanPalette.inkTertiary)
+            }
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+    }
+}
+
+struct DeepFloatingSaveBar: View {
+    let visible: Bool
+    let message: String
+    let primaryTitle: String
+    let primaryBusyTitle: String
+    let primaryIcon: String
+    let primaryTint: Color
+    let isBusy: Bool
+    let isDisabled: Bool
+    let onRevert: (() -> Void)?
+    let onPrimary: () -> Void
+
+    init(
+        visible: Bool,
+        message: String = "有未保存的更改",
+        primaryTitle: String = "保存更改",
+        primaryBusyTitle: String = "保存中…",
+        primaryIcon: String = "checkmark",
+        primaryTint: Color = DeepOceanPalette.sapphireAccent,
+        isBusy: Bool = false,
+        isDisabled: Bool = false,
+        onRevert: (() -> Void)? = nil,
+        onPrimary: @escaping () -> Void
+    ) {
+        self.visible = visible
+        self.message = message
+        self.primaryTitle = primaryTitle
+        self.primaryBusyTitle = primaryBusyTitle
+        self.primaryIcon = primaryIcon
+        self.primaryTint = primaryTint
+        self.isBusy = isBusy
+        self.isDisabled = isDisabled
+        self.onRevert = onRevert
+        self.onPrimary = onPrimary
+    }
+
+    var body: some View {
+        if visible {
+            HStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(DeepOceanPalette.warningDot)
+                        .frame(width: 7, height: 7)
+                    Text(message)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(DeepOceanPalette.inkPrimary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 6)
+
+                if let onRevert {
+                    Button("还原") {
+                        DeepHaptics.light()
+                        onRevert()
+                    }
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .foregroundStyle(DeepOceanPalette.inkSecondary)
+                    .background(Color.white.opacity(0.08), in: Capsule())
+                    .buttonStyle(.plain)
+                    .disabled(isBusy)
+                }
+
+                DeepProminentSavePill(
+                    title: primaryTitle,
+                    busyTitle: primaryBusyTitle,
+                    icon: primaryIcon,
+                    isBusy: isBusy,
+                    isHighlighted: true,
+                    isDisabled: isDisabled,
+                    tint: primaryTint,
+                    action: onPrimary
+                )
+                .keyboardShortcut("s", modifiers: .command)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .deepLiquidGlass(
+                in: RoundedRectangle(cornerRadius: 18, style: .continuous),
+                interactive: true,
+                tint: DeepOceanPalette.abyssMid.opacity(0.82)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(DeepOceanPalette.glacierAccent.opacity(0.28), lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(0.35), radius: 14, y: 6)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 10)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
     }
 }
 

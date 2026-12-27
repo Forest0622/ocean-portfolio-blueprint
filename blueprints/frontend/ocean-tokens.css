@@ -224,9 +224,49 @@ section[id] {
   outline: none;
 }
 
+@keyframes oceanErrorShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  22% {
+    transform: translateX(-4px);
+  }
+  44% {
+    transform: translateX(3.5px);
+  }
+  66% {
+    transform: translateX(-2px);
+  }
+  84% {
+    transform: translateX(1px);
+  }
+}
+
+.ocean-error-shake {
+  animation: oceanErrorShake 280ms var(--ease-standard) both;
+}
+
+@keyframes oceanToastEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ocean-toast-enter {
+  animation: oceanToastEnter 240ms var(--ease-out-expo) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ocean-shimmer::after,
-  .ocean-typing-dot {
+  .ocean-typing-dot,
+  .ocean-error-shake,
+  .ocean-toast-enter {
     animation: none;
   }
 

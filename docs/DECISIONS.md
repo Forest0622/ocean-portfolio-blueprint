@@ -1,6 +1,6 @@
 # 架构决策记录（ADR）
 
-本文档记录项目演进中最具代表性的 5 项技术选型与工程权衡，所有背景、方案对比与结论均基于仓库真实代码注释、[DEVELOPMENT.md](./DEVELOPMENT.md) 与 `git log` 核实整理；原始业务动机超出可验证记录的部分已显式标注 `[待人工补充背景]`。
+本文档记录项目演进中最具代表性的 7 项技术选型与工程权衡，所有背景、方案对比与结论均基于仓库真实代码注释、[DEVELOPMENT.md](./DEVELOPMENT.md) 与 `git log` 核实整理；原始业务动机超出可验证记录的部分已显式标注 `[待人工补充背景]`。
 
 ---
 
@@ -39,7 +39,7 @@
 - **方案对比**：
   1. **全量保留 Redis KV**：部署轻量，但列表分页、条件筛选与关联回滚实现脆弱且易产生并发覆盖。
   2. **强依赖 PostgreSQL（移除降级模式）**：代码路径最单一，但会显著抬高本地开发与预览环境配置门槛。
-  3. **三模仓储抽象 + 幂等自动迁移（最终选择）**：生产环境优先使用 **PostgreSQL（Drizzle ORM 7 张强类型表）** 并由 `ensurePgSchema()` 首次启动自动建表，搭配 **Upstash Redis** 执行分布式固定槽位限流与高危冷却；首次配置 `DATABASE_URL` 时通过 `auto-migrate.ts` 幂等迁移既有 Redis 数据；本地无外部 DB 时降级为 `AsyncMutex` 原子写 JSON 文件。
+  3. **三模仓储抽象 + 幂等自动迁移（最终选择）**：生产环境优先使用 **PostgreSQL（Drizzle ORM 9 张强类型表，含 `0002_golden_upgrade.sql` 新增的 `message_replies` 与 `site_analytics_daily`）** 并由 `ensurePgSchema()` 首次启动自动建表，搭配 **Upstash Redis** 执行分布式固定槽位限流与高危冷却；首次配置 `DATABASE_URL` 时通过 `auto-migrate.ts` 幂等迁移既有 Redis 数据；本地无外部 DB 时降级为 `AsyncMutex` 原子写 JSON 文件。
 - **决策与代价**：
   - **收益**：兼顾生产环境事务一致性、低延迟分布式限流与本地 30 秒开箱运行，历史数据无感升级。
   - **代价**：`src/lib/server/storage/` 需持续维护三种存储适配的一致性语义，且新增表结构须同时追加 `drizzle/*.sql` 迁移并同步 `ensurePgSchema()`（由 `tests/integration/storage-concurrency.test.ts` 兜底验证）。
@@ -73,13 +73,29 @@
 
 ---
 
-## ADR-006：Apple Native SwiftUI 与 Tauri v2 双线并行，且云端 AI 与本机 Ollama 彻底隔离
+## ADR-006：Apple Native SwiftUI 升级为唯一主力原生端（Tauri v2 冻结归档），且云端 AI 与本机 Ollama 彻底隔离
 
-- **状态**：已采用（验证提交：`9b4fb42`、`24ed32d`、`c38adfa`、`5fc97ae`、`74402d8`、`966830c`）
-- **背景**：① 苹果生态（iOS/macOS 26/27）的系统级 `.glassEffect()`、Keychain、Face ID / Touch ID 与 Swift Charts 体验远超 WebView 壳层，但 Windows / Android 仍需跨端覆盖；② 早期后台把本地 Ollama 混在云端 AI 服务商列表里且全局共用单个 `apiKeyEncrypted`，切换服务商时存在误借旧 Key 或误把 `localhost:11434` 存成线上公开对话引擎的风险。
+- **状态**：已采用并演进（验证提交：`9b4fb42`、`c38adfa`、`5fc97ae`、`966830c`、`80d93c7`、`1c563c2`）
+- **背景**：① 苹果生态（iOS/macOS 26/27）的系统级 `.glassEffect()`、Keychain、Face ID / Touch ID、Swift Charts 与 `MenuBarExtra` 体验远超 WebView 壳层，而同时维护 Tauri v2 四端壳与 Web 侧桥接带来较高冗余成本；② 早期后台把本地 Ollama 混在云端 AI 服务商列表里且全局共用单个 `apiKeyEncrypted`，切换服务商时存在误借旧 Key 或误把 `localhost:11434` 存成线上公开对话引擎的风险。
 - **方案对比**：
   1. **只保留 Tauri WebView 壳 + 单一 AI Key 字段**：代码维护面最小，但苹果端无法获得系统级 Liquid Glass/生物识别体验，且多服务商切换极易引发线上对话故障。
-  2. **原生 SwiftUI 并行 + 云端/本机彻底隔离（最终选择）**：新增 `apps/apple-native/`（Swift 6 Multiplatform）实现 100% 控制台功能对等并与 `apps/deep-bridge/` 零侵入并行；云端 AI 预设收敛为 7 项官方预设并在 `StoredAiConfig` 中以 `providerKeysEncrypted` 按服务商独立加密保存密钥，辅以 `/api/admin/ai` `action: "models"` 自动发现与保存前连通测试门禁；本机 Ollama 严格限定为后台知识库离线运维专用，绝不写入公开站云端配置。
+  2. **原生 SwiftUI 独担主力 + 冻结归档 Tauri v2 + 云端/本机彻底隔离（最终选择）**：以 `apps/apple-native/`（Swift 6 Multiplatform）作为唯一主力原生端，彻底清理 Web/API 侧 Tauri 残留（删除 `/api/admin/app-update`、`AppUpdateCard`、`bridge-native.ts`），并将 `apps/deep-bridge/` 冻结为仅手动触发 `workflow_dispatch` 的历史归档；云端 AI 预设收敛为 7 项官方预设并在 `StoredAiConfig` 中以 `providerKeysEncrypted` 按服务商独立加密保存密钥，辅以 `/api/admin/ai` `action: "models"` 自动发现（`ai-models.ts` 过滤非对话模型）与保存前连通测试门禁；本机/局域网 Ollama 严格限定为后台知识库离线运维专用，绝不写入公开站云端配置。
 - **决策与代价**：
-  - **收益**：iOS/macOS 获得真系统级 Liquid Glass 与生物识别安全体验；线上公开 AI 分身配置彻底杜绝串 Key 与误存失效模型；同期清理 19 个无用历史文件与死组件（-6,435 行）保持前端包精简。
-  - **代价**：需同时维护 Web + SwiftUI + Tauri 三套界面层对 `/api/admin/*` 接口契约的同步演进。
+  - **收益**：iOS/macOS 获得真系统级 Liquid Glass 与生物识别安全体验；Web/API 侧净减 1,700+ 行历史胶水代码；线上公开 AI 分身配置彻底杜绝串 Key 与误存失效模型。
+  - **代价**：Windows / Android 端不再提供新功能原生安装包，需通过授权浏览器访问 Web `/admin`。
+
+---
+
+## ADR-007：思考模型 Token 预算保护、个人 SMTP 双通道发信与零配置局域网 Ollama 自动发现
+
+- **状态**：已采用（验证提交：`f2fc3a7`、`e13203b`、`95d8d0d`、`c20f76b`、`314ef86`）
+- **背景**：① 线上接入思考型大模型（DeepSeek Reasoner/Flash、Qwen3、Gemini 2.5/3 等）后，隐藏推理 Token 易耗尽 `max_tokens` 导致回答截断并污染 Tier-2 QA 缓存，同时 Vercel Serverless 复用长连接易遇上游对端静默断连；② 仅依赖 Resend 沙箱发信（`onboarding@resend.dev`）无法直接回复任意访客邮箱，强制要求购买并认证独立域名；③ 在 iPhone/iPad 上连接同一局域网 Mac/Windows 的 Ollama 时，手动输入局域网 IP 且排查系统代理非常繁琐。
+- **方案对比**：
+  1. **放任上游默认参数 / 强制 Resend 域名 / 手填局域网 IP**：实现简单，但生产对话偶发截断污染缓存、无独立域名无法站内回信、移动端本地 AI 接入摩擦极高。
+  2. **三项工程化加固（最终选择）**：
+     - 抽取 `src/lib/server/llm-payload.ts` 为思考模型强制应用最小 `max_tokens` 下限并优先发送 `thinking: { type: "disabled" }`（中转站返回 400/422 时自动剥离重试），上游请求显式加 `Connection: close` 并对瞬态断连/502–504 短退避重试，同时拦截截断/未闭合代码块进入 QA 缓存；
+     - 引入 `nodemailer` 与个人邮箱 SMTP 支持（与 Resend 形成 `auto`/`smtp`/`resend` 双通道并接入 `url-guard.ts` SSRF 校验），在无独立域名场景下也能直接站内回信与发送告警；
+     - 在 Apple Native `LocalOllamaClient.swift` 中内置绕过系统代理的并行子网扫描器与反向 DNS 平台识别，一键点击设备卡片即可连接，并实施全局 Ollama-first 防呆与透明云端回退。
+- **决策与代价**：
+  - **收益**：彻底消除思考模型截断污染与热容器断连报错；零域名成本实现站内直回；移动端 1 步直连局域网算力。
+  - **代价**：新增 `nodemailer` 服务端依赖；局域网扫描仅在用户主动触发或同网段权限授予下生效，需妥善处理 iOS 本地网络权限与超时控制。

@@ -14,11 +14,104 @@ enum OllamaHostKind: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .auto: return "自动识别"
-        case .mac: return "Mac 端"
-        case .windows: return "Windows 端"
-        case .remote: return "远程主机"
+        case .auto: return "自动"
+        case .mac: return "Mac"
+        case .windows: return "Windows"
+        case .remote: return "其他"
         }
+    }
+}
+
+struct DiscoveredOllamaHost: Identifiable, Hashable, Sendable {
+    let origin: String
+    let host: String
+    let hostname: String?
+    let isLocalhost: Bool
+    let isOnline: Bool
+    let models: [String]
+    let latencyMs: Int?
+
+    var id: String { origin }
+
+    static func inferPlatform(host: String, hostname: String?, override: OllamaHostKind?, isLocalhost: Bool) -> OllamaHostKind {
+        if isLocalhost {
+            #if os(macOS)
+            return .mac
+            #else
+            return .remote
+            #endif
+        }
+        if let override, override != .auto {
+            return override
+        }
+        let candidate = "\(host) \(hostname ?? "")".lowercased()
+        if candidate.contains("macbook")
+            || candidate.contains("imac")
+            || candidate.contains("mac-")
+            || candidate.contains("macmini")
+            || candidate.contains("macstudio")
+            || candidate.contains("mbp")
+            || candidate.contains("mba")
+            || candidate.contains("darwin")
+            || candidate.hasSuffix(".local")
+            || candidate.contains(".local ") {
+            return .mac
+        }
+        if candidate.contains("win")
+            || candidate.contains("desktop-")
+            || candidate.contains("laptop-")
+            || candidate.contains("surface")
+            || candidate.contains("-pc") {
+            return .windows
+        }
+        return .remote
+    }
+
+    func resolvedPlatform(override: OllamaHostKind?) -> OllamaHostKind {
+        Self.inferPlatform(host: host, hostname: hostname, override: override, isLocalhost: isLocalhost)
+    }
+
+    func title(override: OllamaHostKind?) -> String {
+        if isLocalhost {
+            #if os(macOS)
+            return "本机 Mac"
+            #else
+            return "本机"
+            #endif
+        }
+        switch resolvedPlatform(override: override) {
+        case .mac: return "Mac"
+        case .windows: return "Windows"
+        case .remote, .auto: return "局域网电脑"
+        }
+    }
+
+    func symbolName(override: OllamaHostKind?) -> String {
+        if isLocalhost { return "apple.logo" }
+        switch resolvedPlatform(override: override) {
+        case .mac: return "apple.logo"
+        case .windows: return "desktopcomputer"
+        case .remote, .auto: return "desktopcomputer"
+        }
+    }
+
+    var subtitleText: String {
+        if isLocalhost { return "127.0.0.1:11434" }
+        var parts: [String] = []
+        if let hostname, !hostname.isEmpty, hostname.lowercased() != host.lowercased() {
+            parts.append(hostname)
+        }
+        parts.append(host)
+        if let latencyMs, isOnline {
+            parts.append("\(latencyMs)ms")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    var badgeText: String {
+        if !isOnline { return "离线" }
+        if models.isEmpty { return "无模型" }
+        return "\(models.count) 个模型"
     }
 }
 
@@ -34,11 +127,40 @@ final class LocalOllamaStore {
     private let modelKey = "deepbridge.localOllama.selectedModel"
     private let preferKey = "deepbridge.localOllama.preferForKb"
     private let hostKindsKey = "deepbridge.localOllama.hostKinds"
+    private let savedHostsKey = "deepbridge.localOllama.savedHosts"
+
+    /// Dedicated proxy-free session for LAN/loopback Ollama discovery and inference.
+    /// Bypassing system HTTP proxies guarantees 192.168.x.x / 127.0.0.1 never gets routed through Clash/Surge.
+    private static let lanSession: URLSession = {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.waitsForConnectivity = false
+        cfg.connectionProxyDictionary = [:]
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.urlCache = nil
+        return URLSession(configuration: cfg)
+    }()
+
+    private static let scanSession: URLSession = {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.waitsForConnectivity = false
+        cfg.connectionProxyDictionary = [:]
+        cfg.timeoutIntervalForRequest = 0.75
+        cfg.timeoutIntervalForResource = 1.1
+        cfg.httpMaximumConnectionsPerHost = 1
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.urlCache = nil
+        return URLSession(configuration: cfg)
+    }()
 
     var baseURL: String {
         didSet {
-            let clean = Self.normalizeOrigin(baseURL)
-            UserDefaults.standard.set(clean, forKey: urlKey)
+            let trimmed = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                UserDefaults.standard.set("", forKey: urlKey)
+            } else {
+                let clean = Self.normalizeOrigin(trimmed)
+                UserDefaults.standard.set(clean, forKey: urlKey)
+            }
             detectedHostname = nil
         }
     }
@@ -56,23 +178,49 @@ final class LocalOllamaStore {
     }
 
     var hostKindsMap: [String: String] = [:]
+    var savedHostOrigins: [String] = []
+    var discoveredHosts: [DiscoveredOllamaHost] = []
+    var isScanningLan: Bool = false
+    var scanProgress: Double = 0
+    var scanSummaryText: String?
+    var localSubnetLabel: String?
     var detectedHostname: String?
     var checking: Bool = false
     var isAvailable: Bool = false
     var models: [String] = []
     var lastError: String?
 
+    private var scanTask: Task<Void, Never>?
+
     private init() {
-        let savedUrl = UserDefaults.standard.string(forKey: urlKey)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.baseURL = (savedUrl?.isEmpty == false) ? savedUrl! : "http://127.0.0.1:11434"
+        let savedUrl = UserDefaults.standard.string(forKey: urlKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        #if os(iOS)
+        // iPhone/iPad cannot reach local 127.0.0.1; leave empty until user picks a discovered LAN computer
+        let isSavedLoopback = savedUrl.contains("127.0.0.1") || savedUrl.lowercased().contains("localhost")
+        self.baseURL = (savedUrl.isEmpty || isSavedLoopback) ? "" : savedUrl
+        #else
+        self.baseURL = savedUrl.isEmpty ? "http://127.0.0.1:11434" : savedUrl
+        #endif
         self.selectedModel = UserDefaults.standard.string(forKey: modelKey) ?? ""
-        self.preferLocalForKb = UserDefaults.standard.bool(forKey: preferKey)
+        if UserDefaults.standard.object(forKey: preferKey) == nil {
+            self.preferLocalForKb = true
+        } else {
+            self.preferLocalForKb = UserDefaults.standard.bool(forKey: preferKey)
+        }
         self.hostKindsMap = (UserDefaults.standard.dictionary(forKey: hostKindsKey) as? [String: String]) ?? [:]
+        self.savedHostOrigins = (UserDefaults.standard.stringArray(forKey: savedHostsKey) ?? [])
+            .map { Self.normalizeOrigin($0) }
+            .filter { !$0.contains("127.0.0.1") && !$0.lowercased().contains("localhost") }
+    }
+
+    var hasConfiguredHost: Bool {
+        !baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var currentHost: String {
+        guard hasConfiguredHost else { return "" }
         let origin = Self.normalizeOrigin(baseURL)
-        return (URL(string: origin)?.host ?? "127.0.0.1").lowercased()
+        return (URL(string: origin)?.host ?? "").lowercased()
     }
 
     var isLoopbackHost: Bool {
@@ -80,14 +228,22 @@ final class LocalOllamaStore {
         return h == "127.0.0.1" || h == "localhost" || h == "::1" || h == "0.0.0.0"
     }
 
+    func hostKindOverride(for host: String) -> OllamaHostKind? {
+        guard let raw = hostKindsMap[host.lowercased()] else { return nil }
+        return OllamaHostKind(rawValue: raw)
+    }
+
     var selectedHostKind: OllamaHostKind {
         get {
-            guard let raw = hostKindsMap[currentHost], let kind = OllamaHostKind(rawValue: raw) else {
+            guard !currentHost.isEmpty,
+                  let raw = hostKindsMap[currentHost],
+                  let kind = OllamaHostKind(rawValue: raw) else {
                 return .auto
             }
             return kind
         }
         set {
+            guard !currentHost.isEmpty else { return }
             if newValue == .auto {
                 hostKindsMap.removeValue(forKey: currentHost)
             } else {
@@ -99,6 +255,9 @@ final class LocalOllamaStore {
 
     /// Infer Mac vs Windows from host/reverse-DNS when set to `.auto`
     var inferredPlatformLabel: String {
+        if !hasConfiguredHost {
+            return "局域网"
+        }
         if isLoopbackHost {
             #if os(macOS)
             return "本机 Mac"
@@ -106,46 +265,29 @@ final class LocalOllamaStore {
             return "本机"
             #endif
         }
-        switch selectedHostKind {
+        switch DiscoveredOllamaHost.inferPlatform(
+            host: currentHost,
+            hostname: detectedHostname,
+            override: selectedHostKind,
+            isLocalhost: false
+        ) {
         case .mac:
-            return "Mac 端"
+            return "Mac"
         case .windows:
-            return "Windows 端"
-        case .remote:
-            return "远程电脑"
-        case .auto:
-            let candidate = "\(currentHost) \(detectedHostname ?? "")".lowercased()
-            if candidate.contains("macbook")
-                || candidate.contains("imac")
-                || candidate.contains("mac-")
-                || candidate.contains("macmini")
-                || candidate.contains("macstudio")
-                || candidate.contains("mbp")
-                || candidate.contains("mba")
-                || candidate.contains("darwin")
-                || candidate.hasSuffix(".local")
-                || candidate.contains(".local ") {
-                return "Mac 端"
-            }
-            if candidate.contains("win")
-                || candidate.contains("desktop-")
-                || candidate.contains("laptop-")
-                || candidate.contains("surface")
-                || candidate.contains("-pc") {
-                return "Windows 端"
-            }
+            return "Windows"
+        case .remote, .auto:
             return "局域网电脑"
         }
     }
 
-    /// e.g. "本机 Mac Ollama" / "Mac 端 Ollama" / "Windows 端 Ollama" / "局域网电脑 Ollama"
+    /// e.g. "本机 Mac Ollama" / "Mac Ollama" / "Windows Ollama"
     var displayTitle: String {
         "\(inferredPlatformLabel) Ollama"
     }
 
     /// Concise host tag for remote connections, e.g. "MacBook.local · 192.168.1.12" or "192.168.1.12"
     var remoteHostTag: String {
-        guard !isLoopbackHost else { return currentHost }
+        guard hasConfiguredHost, !isLoopbackHost else { return currentHost }
         if let name = detectedHostname, !name.isEmpty, name.lowercased() != currentHost {
             return "\(name) · \(currentHost)"
         }
@@ -153,28 +295,26 @@ final class LocalOllamaStore {
     }
 
     var statusLineText: String {
+        if isScanningLan {
+            let pct = Int((scanProgress * 100).rounded())
+            return "正在扫描局域网 (\(pct)%)"
+        }
         if checking {
-            return isLoopbackHost ? "正在探测\(displayTitle)…" : "正在连接 \(displayTitle)（\(currentHost)）…"
+            return "正在连接…"
         }
         if isAvailable {
             return isLoopbackHost
-                ? "已自动连接\(displayTitle)（发现 \(models.count) 个模型）"
-                : "已连接 \(displayTitle)（\(remoteHostTag) · \(models.count) 个模型）"
+                ? "本机 Mac · \(models.count) 个模型"
+                : "\(inferredPlatformLabel) · \(currentHost) · \(models.count) 个模型"
         }
-        #if os(iOS)
-        if isLoopbackHost {
-            return "手机端请填写 Mac 或 Windows 局域网 IP 连接 Ollama"
+        if !hasConfiguredHost {
+            return "未连接设备"
         }
-        #endif
-        return isLoopbackHost
-            ? "未检测到\(displayTitle)"
-            : "未连接到 \(displayTitle)（\(currentHost)）"
+        return "\(inferredPlatformLabel) 离线"
     }
 
     var sectionHeaderTitle: String {
-        isLoopbackHost
-            ? "\(displayTitle)（控制台后台整理专用 · 绝不影响官网）"
-            : "\(displayTitle) · \(currentHost)（后台整理专用 · 绝不影响官网）"
+        "局域网设备"
     }
 
     private static func resolveReverseHostname(host: String) async -> String? {
@@ -206,7 +346,8 @@ final class LocalOllamaStore {
                 NI_NAMEREQD
             )
             guard status == 0 else { return nil }
-            let resolved = String(cString: nameBuf).trimmingCharacters(in: .whitespacesAndNewlines)
+            let utf8Bytes = nameBuf.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+            let resolved = String(decoding: utf8Bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             return resolved.isEmpty ? nil : resolved
         }.value
         #else
@@ -214,11 +355,24 @@ final class LocalOllamaStore {
         #endif
     }
 
+    static func isEmbeddingModel(_ name: String) -> Bool {
+        let lower = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !lower.isEmpty else { return false }
+        let markers = ["embed", "bge-", "m3e", "e5-", "rerank", "gte-"]
+        return markers.contains { lower.contains($0) }
+    }
+
+    var chatModels: [String] {
+        models.filter { !Self.isEmbeddingModel($0) }
+    }
+
     var effectiveModel: String {
-        if !selectedModel.isEmpty && (models.isEmpty || models.contains(selectedModel)) {
+        if !selectedModel.isEmpty,
+           !Self.isEmbeddingModel(selectedModel),
+           (models.isEmpty || models.contains(selectedModel)) {
             return selectedModel
         }
-        return Self.pickRecommendedModel(from: models) ?? selectedModel
+        return Self.pickRecommendedModel(from: chatModels) ?? ""
     }
 
     static func normalizeOrigin(_ raw: String) -> String {
@@ -233,9 +387,8 @@ final class LocalOllamaStore {
     }
 
     static func pickRecommendedModel(from list: [String]) -> String? {
-        guard !list.isEmpty else { return nil }
-        let generative = list.filter { !$0.lowercased().contains("embed") }
-        let pool = generative.isEmpty ? list : generative
+        let pool = list.filter { !isEmbeddingModel($0) }
+        guard !pool.isEmpty else { return nil }
 
         if let m = pool.first(where: { $0.lowercased().hasPrefix("qwen2.5:14b") }) { return m }
         if let m = pool.first(where: { $0.lowercased().hasPrefix("qwen2.5") }) { return m }
@@ -250,11 +403,75 @@ final class LocalOllamaStore {
         return pool.first
     }
 
+    // MARK: - Unified Transparent Auto-Fallback Executor
+
+    struct AutoRouteOutcome<T> {
+        let value: T
+        let usedLocalOllama: Bool
+        let fallbackNotice: String?
+    }
+
+    private static func shortErrorReason(_ error: Error) -> String {
+        let raw = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = raw.lowercased()
+        if lower.contains("timed out") || lower.contains("timeout") {
+            return "响应超时"
+        }
+        if lower.contains("could not connect") || lower.contains("offline") || lower.contains("connection") {
+            return "无法连接"
+        }
+        return raw.count > 26 ? String(raw.prefix(26)) + "…" : (raw.isEmpty ? "请求异常" : raw)
+    }
+
+    func runAutoWithCloudFallback<T>(
+        taskName: String,
+        localAction: () async throws -> T,
+        cloudAction: () async throws -> T
+    ) async throws -> AutoRouteOutcome<T> {
+        if await ensureAvailableForAutoUse() {
+            do {
+                let localValue = try await localAction()
+                return AutoRouteOutcome(value: localValue, usedLocalOllama: true, fallbackNotice: nil)
+            } catch {
+                let reason = Self.shortErrorReason(error)
+                let cloudValue = try await cloudAction()
+                return AutoRouteOutcome(
+                    value: cloudValue,
+                    usedLocalOllama: false,
+                    fallbackNotice: "\(displayTitle) 未响应（\(reason)），已自动改用云端 AI \(taskName)"
+                )
+            }
+        }
+        let cloudValue = try await cloudAction()
+        return AutoRouteOutcome(value: cloudValue, usedLocalOllama: false, fallbackNotice: nil)
+    }
+
     // MARK: - Probe Local / LAN Daemon
 
+    private var lastProbedAt: Date?
+
+    func ensureAvailableForAutoUse() async -> Bool {
+        guard preferLocalForKb else { return false }
+        if isAvailable && !effectiveModel.isEmpty {
+            return true
+        }
+        if let last = lastProbedAt, Date().timeIntervalSince(last) < 30 {
+            return isAvailable && !effectiveModel.isEmpty
+        }
+        await probe()
+        return isAvailable && !effectiveModel.isEmpty
+    }
+
     func probe() async {
+        guard hasConfiguredHost else {
+            isAvailable = false
+            models = []
+            lastError = nil
+            return
+        }
         checking = true
         lastError = nil
+        lastProbedAt = Date()
         defer { checking = false }
 
         let origin = Self.normalizeOrigin(baseURL)
@@ -272,26 +489,150 @@ final class LocalOllamaStore {
             detectedHostname = nil
         }
 
-        guard let url = URL(string: "\(origin)/api/tags") else {
+        let probeRes = await Self.probeSingleOrigin(origin, using: Self.lanSession, timeout: 3.0)
+        if probeRes.isOnline {
+            models = probeRes.models
+            let usableChatModels = probeRes.models.filter { !Self.isEmbeddingModel($0) }
+            isAvailable = !usableChatModels.isEmpty
+            if !isLoopbackHost {
+                rememberSavedHost(origin)
+            }
+            upsertDiscoveredHost(
+                DiscoveredOllamaHost(
+                    origin: origin,
+                    host: hostForLookup,
+                    hostname: detectedHostname,
+                    isLocalhost: isLoopbackHost,
+                    isOnline: true,
+                    models: probeRes.models,
+                    latencyMs: probeRes.latencyMs
+                )
+            )
+            if probeRes.models.isEmpty {
+                lastError = "\(displayTitle) 已运行，但尚未拉取任何模型（可先运行 ollama pull qwen2.5:7b）"
+            } else if usableChatModels.isEmpty {
+                lastError = "仅检测到向量模型，请拉取对话模型（如 ollama pull qwen2.5:7b）"
+            } else if selectedModel.isEmpty || Self.isEmbeddingModel(selectedModel) || !usableChatModels.contains(selectedModel) {
+                selectedModel = Self.pickRecommendedModel(from: usableChatModels) ?? usableChatModels[0]
+            }
+        } else {
             isAvailable = false
             models = []
-            lastError = "Ollama 地址格式无效"
-            return
+            if isLoopbackHost {
+                #if os(iOS)
+                lastError = "手机端请点击「扫描」连接同一 Wi-Fi 下的 Mac 或 Windows"
+                #else
+                lastError = "未检测到本机 Mac Ollama（请启动 Ollama 应用或运行 ollama serve）"
+                #endif
+            } else {
+                lastError = "无法连接到 \(displayTitle)（\(currentHost)），请确认同一局域网且电脑端已开启 OLLAMA_HOST=0.0.0.0"
+            }
         }
+    }
 
+    // MARK: - One-Tap LAN Auto-Discovery (Zero Manual IP Setup)
+
+    func selectHost(_ host: DiscoveredOllamaHost) {
+        baseURL = host.origin
+        detectedHostname = host.hostname
+        models = host.models
+        let usableChatModels = host.models.filter { !Self.isEmbeddingModel($0) }
+        isAvailable = host.isOnline && !usableChatModels.isEmpty
+        lastError = host.isOnline
+            ? (usableChatModels.isEmpty ? "\(host.title(override: hostKindOverride(for: host.host))) 暂无可用对话模型（可运行 ollama pull qwen2.5:7b）" : nil)
+            : "无法连接到 \(host.host)，请确认该电脑在线且已开启 OLLAMA_HOST=0.0.0.0"
+        if !usableChatModels.isEmpty && (selectedModel.isEmpty || Self.isEmbeddingModel(selectedModel) || !usableChatModels.contains(selectedModel)) {
+            selectedModel = Self.pickRecommendedModel(from: usableChatModels) ?? usableChatModels[0]
+        }
+        if !host.isLocalhost {
+            rememberSavedHost(host.origin)
+        }
+        Task { await probe() }
+    }
+
+    #if os(macOS)
+    func selectLocalhost() {
+        baseURL = "http://127.0.0.1:11434"
+        detectedHostname = nil
+        Task { await probe() }
+    }
+    #endif
+
+    func removeSavedHost(_ origin: String) {
+        let clean = Self.normalizeOrigin(origin)
+        savedHostOrigins.removeAll { $0 == clean }
+        UserDefaults.standard.set(savedHostOrigins, forKey: savedHostsKey)
+        discoveredHosts.removeAll { $0.origin == clean }
+    }
+
+    func cancelLanScan() {
+        scanTask?.cancel()
+        scanTask = nil
+        isScanningLan = false
+    }
+
+    func scanLocalNetwork() {
+        scanTask?.cancel()
+        isScanningLan = true
+        scanProgress = 0.02
+        scanSummaryText = nil
+
+        scanTask = Task { [weak self] in
+            guard let self else { return }
+            await self.runLanDiscoverySweep()
+        }
+    }
+
+    private func rememberSavedHost(_ origin: String) {
+        let clean = Self.normalizeOrigin(origin)
+        guard !clean.contains("127.0.0.1"), !clean.lowercased().contains("localhost") else { return }
+        if !savedHostOrigins.contains(clean) {
+            savedHostOrigins.insert(clean, at: 0)
+            if savedHostOrigins.count > 8 {
+                savedHostOrigins = Array(savedHostOrigins.prefix(8))
+            }
+            UserDefaults.standard.set(savedHostOrigins, forKey: savedHostsKey)
+        }
+    }
+
+    private func upsertDiscoveredHost(_ host: DiscoveredOllamaHost) {
+        if let idx = discoveredHosts.firstIndex(where: { $0.origin == host.origin }) {
+            discoveredHosts[idx] = host
+        } else {
+            discoveredHosts.append(host)
+        }
+        discoveredHosts.sort { a, b in
+            if a.isLocalhost != b.isLocalhost { return a.isLocalhost }
+            if a.isOnline != b.isOnline { return a.isOnline }
+            if a.models.count != b.models.count { return a.models.count > b.models.count }
+            return (a.latencyMs ?? 9999) < (b.latencyMs ?? 9999)
+        }
+    }
+
+    private struct SingleProbeResult: Sendable {
+        let isOnline: Bool
+        let models: [String]
+        let latencyMs: Int?
+    }
+
+    private nonisolated static func probeSingleOrigin(
+        _ origin: String,
+        using session: URLSession,
+        timeout: TimeInterval
+    ) async -> SingleProbeResult {
+        guard let url = URL(string: "\(origin)/api/tags") else {
+            return SingleProbeResult(isOnline: false, models: [], latencyMs: nil)
+        }
         var req = URLRequest(url: url)
-        req.timeoutInterval = 3.0
+        req.timeoutInterval = timeout
         req.cachePolicy = .reloadIgnoringLocalCacheData
 
+        let started = Date()
         do {
-            let (data, response) = try await URLSession.shared.data(for: req)
+            let (data, response) = try await session.data(for: req)
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                isAvailable = false
-                models = []
-                lastError = "无法连接到 \(displayTitle)（请确认目标电脑已启动 ollama serve 并开放 0.0.0.0:11434）"
-                return
+                return SingleProbeResult(isOnline: false, models: [], latencyMs: nil)
             }
-
             struct TagItem: Decodable {
                 let name: String?
                 let model: String?
@@ -299,8 +640,10 @@ final class LocalOllamaStore {
             struct TagsResp: Decodable {
                 let models: [TagItem]?
             }
-
-            let decoded = try JSONDecoder().decode(TagsResp.self, from: data)
+            guard let decoded = try? JSONDecoder().decode(TagsResp.self, from: data),
+                  decoded.models != nil else {
+                return SingleProbeResult(isOnline: false, models: [], latencyMs: nil)
+            }
             var seen = Set<String>()
             var names: [String] = []
             for item in decoded.models ?? [] {
@@ -310,26 +653,227 @@ final class LocalOllamaStore {
                     names.append(raw)
                 }
             }
-
-            models = names
-            isAvailable = !names.isEmpty
-            if names.isEmpty {
-                lastError = "\(displayTitle) 已运行，但尚未拉取任何模型（可先运行 ollama pull qwen2.5:7b）"
-            } else if selectedModel.isEmpty || !names.contains(selectedModel) {
-                selectedModel = Self.pickRecommendedModel(from: names) ?? names[0]
-            }
+            let ms = max(1, Int(Date().timeIntervalSince(started) * 1000))
+            return SingleProbeResult(isOnline: true, models: names, latencyMs: ms)
         } catch {
-            isAvailable = false
-            models = []
-            if isLoopbackHost {
-                #if os(iOS)
-                lastError = "iPhone/iPad 无法直连 127.0.0.1，请填写 Mac 或 Windows 局域网 IP（如 http://192.168.x.x:11434），并确认电脑端设置 OLLAMA_HOST=0.0.0.0"
-                #else
-                lastError = "未检测到本机 Mac Ollama（请启动 Ollama 应用或运行 ollama serve）"
-                #endif
-            } else {
-                lastError = "无法连接到 \(displayTitle)（\(currentHost)），请确认同一局域网且电脑端已开启 OLLAMA_HOST=0.0.0.0"
+            return SingleProbeResult(isOnline: false, models: [], latencyMs: nil)
+        }
+    }
+
+    private struct LocalSubnetInfo: Sendable {
+        let prefix: String // e.g. "192.168.31."
+        let selfIP: String // e.g. "192.168.31.88"
+        let selfOctet: Int
+    }
+
+    private nonisolated static func detectPrimaryLanSubnet() -> LocalSubnetInfo? {
+        #if canImport(Darwin)
+        var ifaddrPtr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddrPtr) == 0, let first = ifaddrPtr else { return nil }
+        defer { freeifaddrs(first) }
+
+        var candidates: [(priority: Int, info: LocalSubnetInfo)] = []
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        while let current = cursor {
+            defer { cursor = current.pointee.ifa_next }
+            let flags = Int32(current.pointee.ifa_flags)
+            guard (flags & IFF_UP) != 0,
+                  (flags & IFF_RUNNING) != 0,
+                  (flags & IFF_LOOPBACK) == 0,
+                  let addr = current.pointee.ifa_addr,
+                  addr.pointee.sa_family == UInt8(AF_INET) else {
+                continue
             }
+
+            let ifName = String(cString: current.pointee.ifa_name)
+            var ipBuf = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(addr, socklen_t(addr.pointee.sa_len), &ipBuf, socklen_t(ipBuf.count), nil, 0, NI_NUMERICHOST) == 0 else {
+                continue
+            }
+            let ipBytes = ipBuf.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+            let ip = String(decoding: ipBytes, as: UTF8.self)
+            let parts = ip.split(separator: ".").compactMap { Int($0) }
+            guard parts.count == 4 else { continue }
+
+            // Skip link-local 169.254.x.x and proxy fake-IP ranges (198.18.0.0/15)
+            if parts[0] == 169 && parts[1] == 254 { continue }
+            if parts[0] == 198 && (parts[1] == 18 || parts[1] == 19) { continue }
+            if parts[0] == 127 { continue }
+
+            let isPrivateLan = parts[0] == 192 && parts[1] == 168
+                || parts[0] == 10
+                || (parts[0] == 172 && (16...31).contains(parts[1]))
+            guard isPrivateLan else { continue }
+
+            let priority: Int
+            if ifName == "en0" {
+                priority = 0
+            } else if ifName.hasPrefix("en") {
+                priority = 1
+            } else {
+                priority = 2
+            }
+            let prefix = "\(parts[0]).\(parts[1]).\(parts[2])."
+            candidates.append((priority, LocalSubnetInfo(prefix: prefix, selfIP: ip, selfOctet: parts[3])))
+        }
+
+        candidates.sort { $0.priority < $1.priority }
+        return candidates.first?.info
+        #else
+        return nil
+        #endif
+    }
+
+    private func runLanDiscoverySweep() async {
+        defer {
+            isScanningLan = false
+            scanProgress = 1.0
+        }
+
+        // Phase 1: Priority tier (localhost on macOS + remembered hosts + currently selected host)
+        var priorityOrigins: [String] = []
+        #if os(macOS)
+        priorityOrigins.append("http://127.0.0.1:11434")
+        #endif
+        if hasConfiguredHost && !isLoopbackHost {
+            priorityOrigins.append(Self.normalizeOrigin(baseURL))
+        }
+        for saved in savedHostOrigins where !priorityOrigins.contains(saved) {
+            priorityOrigins.append(saved)
+        }
+
+        var alreadyProbedHosts = Set<String>()
+        for origin in priorityOrigins {
+            if let h = URL(string: origin)?.host?.lowercased() {
+                alreadyProbedHosts.insert(h)
+            }
+        }
+
+        await withTaskGroup(of: DiscoveredOllamaHost?.self) { group in
+            for origin in priorityOrigins {
+                let hostStr = URL(string: origin)?.host?.lowercased() ?? origin
+                let isLocal = hostStr == "127.0.0.1" || hostStr == "localhost"
+                group.addTask {
+                    let res = await Self.probeSingleOrigin(origin, using: Self.lanSession, timeout: 1.4)
+                    let name = (!isLocal && res.isOnline) ? await Self.resolveReverseHostname(host: hostStr) : nil
+                    return DiscoveredOllamaHost(
+                        origin: origin,
+                        host: hostStr,
+                        hostname: name,
+                        isLocalhost: isLocal,
+                        isOnline: res.isOnline,
+                        models: res.models,
+                        latencyMs: res.latencyMs
+                    )
+                }
+            }
+            for await item in group {
+                guard !Task.isCancelled, let item else { continue }
+                upsertDiscoveredHost(item)
+            }
+        }
+
+        guard !Task.isCancelled else { return }
+        scanProgress = 0.12
+
+        // Phase 2: Fast concurrent /24 Wi-Fi subnet sweep
+        guard let subnet = Self.detectPrimaryLanSubnet() else {
+            localSubnetLabel = nil
+            let onlineCount = discoveredHosts.filter { $0.isOnline }.count
+            scanSummaryText = onlineCount > 0
+                ? "已检测已知设备，发现 \(onlineCount) 台在线 Ollama（当前未连局域网 Wi-Fi）"
+                : "未检测到局域网 Wi-Fi，请连接同一 Wi-Fi 后重试"
+            return
+        }
+
+        localSubnetLabel = "\(subnet.prefix)x"
+        var targetIPs: [String] = []
+        targetIPs.reserveCapacity(254)
+        for octet in 1...254 {
+            #if os(macOS)
+            if octet == subnet.selfOctet { continue }
+            #endif
+            let ip = "\(subnet.prefix)\(octet)"
+            if !alreadyProbedHosts.contains(ip) {
+                targetIPs.append(ip)
+            }
+        }
+
+        let total = max(1, targetIPs.count)
+        let maxConcurrency = 36
+        var nextIdx = 0
+        var finished = 0
+
+        await withTaskGroup(of: DiscoveredOllamaHost?.self) { group in
+            let initialBatch = min(maxConcurrency, targetIPs.count)
+            for _ in 0..<initialBatch {
+                let ip = targetIPs[nextIdx]
+                nextIdx += 1
+                group.addTask {
+                    let origin = "http://\(ip):11434"
+                    let res = await Self.probeSingleOrigin(origin, using: Self.scanSession, timeout: 0.7)
+                    guard res.isOnline else { return nil }
+                    let name = await Self.resolveReverseHostname(host: ip)
+                    return DiscoveredOllamaHost(
+                        origin: origin,
+                        host: ip,
+                        hostname: name,
+                        isLocalhost: false,
+                        isOnline: true,
+                        models: res.models,
+                        latencyMs: res.latencyMs
+                    )
+                }
+            }
+
+            while let maybeHost = await group.next() {
+                finished += 1
+                scanProgress = 0.12 + 0.88 * (Double(finished) / Double(total))
+                if let found = maybeHost {
+                    rememberSavedHost(found.origin)
+                    upsertDiscoveredHost(found)
+                }
+                if !Task.isCancelled && nextIdx < targetIPs.count {
+                    let ip = targetIPs[nextIdx]
+                    nextIdx += 1
+                    group.addTask {
+                        let origin = "http://\(ip):11434"
+                        let res = await Self.probeSingleOrigin(origin, using: Self.scanSession, timeout: 0.7)
+                        guard res.isOnline else { return nil }
+                        let name = await Self.resolveReverseHostname(host: ip)
+                        return DiscoveredOllamaHost(
+                            origin: origin,
+                            host: ip,
+                            hostname: name,
+                            isLocalhost: false,
+                            isOnline: true,
+                            models: res.models,
+                            latencyMs: res.latencyMs
+                        )
+                    }
+                }
+            }
+        }
+
+        guard !Task.isCancelled else { return }
+
+        // If iPhone/iPad has no host selected yet and found a single online LAN Ollama host, auto-connect it!
+        let onlineLanHosts = discoveredHosts.filter { $0.isOnline && !$0.isLocalhost }
+        let onlineAll = discoveredHosts.filter { $0.isOnline }
+        #if os(iOS)
+        if !hasConfiguredHost, let firstOnline = onlineLanHosts.first(where: { !$0.models.isEmpty }) ?? onlineLanHosts.first {
+            selectHost(firstOnline)
+        }
+        #else
+        if !isAvailable, let firstOnline = onlineAll.first(where: { !$0.models.isEmpty }) ?? onlineAll.first {
+            selectHost(firstOnline)
+        }
+        #endif
+
+        if onlineAll.isEmpty {
+            scanSummaryText = "已扫描 \(subnet.prefix)x · 未发现开启局域网共享的 Ollama 设备"
+        } else {
+            scanSummaryText = "已扫描 \(subnet.prefix)x · 发现 \(onlineAll.count) 台在线 Ollama 设备"
         }
     }
 
@@ -340,10 +884,10 @@ final class LocalOllamaStore {
         let content: String
     }
 
-    func chatCompletion(messages: [ChatMsg], temperature: Double = 0.35, maxTokens: Int = 2000, timeout: TimeInterval = 55) async throws -> (reply: String, latencyMs: Int) {
+    func chatCompletion(messages: [ChatMsg], temperature: Double = 0.35, maxTokens: Int = 2000, timeout: TimeInterval = 70) async throws -> (reply: String, latencyMs: Int) {
         let model = effectiveModel
-        guard !model.isEmpty else {
-            throw BridgeAPIError.serverError("请先在设置中探测并选择一个 \(displayTitle) 模型")
+        guard !model.isEmpty, !Self.isEmbeddingModel(model) else {
+            throw BridgeAPIError.serverError("请先在设置中选择一个可用的 \(displayTitle) 对话模型")
         }
 
         let origin = Self.normalizeOrigin(baseURL)
@@ -374,7 +918,7 @@ final class LocalOllamaStore {
         )
 
         let started = Date()
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let (data, response) = try await Self.lanSession.data(for: req)
         let latencyMs = Int(Date().timeIntervalSince(started) * 1000)
 
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
@@ -425,7 +969,7 @@ final class LocalOllamaStore {
             ],
             temperature: 0.35,
             maxTokens: 2400,
-            timeout: 60
+            timeout: 75
         )
 
         struct RawItem: Decodable {
@@ -441,7 +985,7 @@ final class LocalOllamaStore {
         guard let data = jsonStr.data(using: .utf8),
               let items = try? JSONDecoder().decode([RawItem].self, from: data),
               !items.isEmpty else {
-            throw BridgeAPIError.serverError("本机 Ollama 未返回标准 JSON 数组，可重试或换用 qwen2.5 模型。")
+            throw BridgeAPIError.serverError("\(displayTitle) 未返回标准 JSON 数组，可重试或换用 qwen2.5 模型。")
         }
 
         let nowTs = Int(Date().timeIntervalSince1970)
@@ -479,12 +1023,12 @@ final class LocalOllamaStore {
             ],
             temperature: 0.35,
             maxTokens: 500,
-            timeout: 35
+            timeout: 65
         )
         let jsonStr = Self.extractJsonBlock(result.reply, expectingArray: true)
         guard let data = jsonStr.data(using: .utf8),
               let alts = try? JSONDecoder().decode([String].self, from: data) else {
-            throw BridgeAPIError.serverError("本机 Ollama 解析同义问法 JSON 失败")
+            throw BridgeAPIError.serverError("\(displayTitle) 解析同义问法 JSON 失败")
         }
         return Array(Set(alts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty && $0 != record.question }))
     }
@@ -505,7 +1049,7 @@ final class LocalOllamaStore {
             ],
             temperature: 0.35,
             maxTokens: 1500,
-            timeout: 45
+            timeout: 70
         )
         struct RawObj: Decodable {
             let category: String?
@@ -518,7 +1062,7 @@ final class LocalOllamaStore {
         let jsonStr = Self.extractJsonBlock(result.reply, expectingArray: false)
         guard let data = jsonStr.data(using: .utf8),
               let obj = try? JSONDecoder().decode(RawObj.self, from: data) else {
-            throw BridgeAPIError.serverError("本机 Ollama 精炼结果解析失败")
+            throw BridgeAPIError.serverError("\(displayTitle) 精炼结果解析失败")
         }
         let cat = KnowledgeEntry.canonicalCategories.contains(obj.category ?? "")
             ? (obj.category ?? "访客精选")
@@ -646,6 +1190,65 @@ final class LocalOllamaStore {
         }
 
         return (absorptions, duplicates)
+    }
+
+    // MARK: - Console Visitor Reply Drafting & Translation (Zero Cloud Tokens)
+
+    func draftVisitorReply(message: ContactRecord) async throws -> (subject: String, draft: String) {
+        let hasCJK = message.message.unicodeScalars.contains { scalar in
+            (0x4E00...0x9FFF).contains(scalar.value)
+        }
+        let isEnglish = !hasCJK
+        let subject = isEnglish
+            ? "Re: \(message.topic) — Caelsen"
+            : "回复：\(message.topic) — Caelsen"
+
+        let result = try await chatCompletion(
+            messages: [
+                ChatMsg(
+                    role: "system",
+                    content: "You are Caelsen drafting a polite, concise, engineering-minded email reply to a portfolio visitor. Reply in the same language as the visitor's message. Output ONLY the email body text, no markdown fences or subject line."
+                ),
+                ChatMsg(
+                    role: "user",
+                    content: "Visitor: \(message.name)\nTopic: \(message.topic)\nMessage:\n\(message.message)"
+                ),
+            ],
+            temperature: 0.4,
+            maxTokens: 1200,
+            timeout: 65
+        )
+        let cleaned = result.reply
+            .replacingOccurrences(of: "```", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else {
+            throw BridgeAPIError.serverError("\(displayTitle) 返回回复草稿为空")
+        }
+        return (subject, cleaned)
+    }
+
+    func translateToEnglish(text: String) async throws -> String {
+        let source = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !source.isEmpty else { return "" }
+        let result = try await chatCompletion(
+            messages: [
+                ChatMsg(
+                    role: "system",
+                    content: "You are a concise, natural bilingual technical translator for Caelsen's personal engineering portfolio. Translate the provided Chinese text into crisp, idiomatic English. Preserve brand names, code identifiers, numbers, and line breaks. Output ONLY the translated English text with no quotes, markdown fences, or commentary."
+                ),
+                ChatMsg(role: "user", content: source),
+            ],
+            temperature: 0.25,
+            maxTokens: 1200,
+            timeout: 60
+        )
+        let cleaned = result.reply
+            .replacingOccurrences(of: "```", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else {
+            throw BridgeAPIError.serverError("\(displayTitle) 返回译文为空")
+        }
+        return cleaned
     }
 
     // MARK: - Helpers

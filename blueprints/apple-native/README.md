@@ -11,10 +11,10 @@
 | 维度 | Tauri v2 历史壳（已归档） | Apple Native（唯一主力） |
 | :--- | :--- | :--- |
 | **覆盖平台** | macOS / Windows / Android / iOS 四端统一 | 专注 iOS 18+ & macOS 15+（26/27 SDK 启用原生玻璃） |
-| **液态玻璃渲染** | Web CSS + WebGL2（`@ui-sdk/react`） | 苹果系统原生 `.glassEffect()` + `GlassEffectContainer` + 悬浮 `TabView` / 透明 `NavigationSplitView` / macOS `MenuBarExtra` |
-| **数据可视化** | Web DOM 统计视图 | 苹果原生 **Swift Charts** 7 日 AI 对话与缓存省流柱状图 |
-| **系统安全能力** | 编译期内嵌密钥 + Cookie | **Apple Keychain** + 两分钟一次性扫码配对 + **AES-GCM 加密离线快照**（绑定服务器、退出即清）+ **Face ID / Touch ID** 后台 30s 重锁与 Step-Up Reauth |
-| **本机 AI 运维** | Rust `proxy_ollama_request` | 独立 `LocalOllamaStore`（支持局域网主机反向 DNS 与 Mac/Windows 自动识别），与线上公开站云端 AI 配置物理隔离 |
+| **液态玻璃渲染** | Web CSS + WebGL2（`@ui-sdk/react`） | 苹果系统原生 `.glassEffect()` + `.glassProminent` 单层保存钮 + 悬浮 Liquid Glass 保存条 + 3 级 Apple System Settings 层级 + 悬浮 `TabView` / 透明 `NavigationSplitView` / macOS `MenuBarExtra` |
+| **数据可视化与回信** | Web DOM 统计视图 | 苹果原生 **Swift Charts** 7 日 AI 对话与缓存省流柱状图 + Apple Mail 风格站内直接回信 UI |
+| **系统安全能力** | 编译期内嵌密钥 + Cookie | **Apple Keychain** + 两分钟一次性扫码配对 + **AES-GCM 加密离线快照**（绑定服务器、退出即清）+ **仅锁屏触发 Face ID / Touch ID 重锁**与 Step-Up Reauth |
+| **本机 AI 运维** | Rust `proxy_ollama_request` | 独立 `LocalOllamaStore`（**零配置局域网子网扫描** + 反向 DNS Mac/Windows 自动识别 + 全局 Ollama-first 透明回退），与线上公开站云端 AI 配置物理隔离 |
 
 ---
 
@@ -22,10 +22,10 @@
 
 | 文件 | 核心职责 |
 | :--- | :--- |
-| [`DeepOceanTheme.swift`](./DeepOceanTheme.swift) | 深海单色色板（`#041322` → `#09243F` → `#05182B`）、大气光场背景 `DeepOceanBackdrop`、Layer 1 静默内容卡、原生 `.glassEffect()`、`DeepOceanSheetContainer` 与 `DeepQRCodeGenerator`（配对二维码生成） |
+| [`DeepOceanTheme.swift`](./DeepOceanTheme.swift) | 深海单色色板（`#041322` → `#09243F` → `#05182B`）、大气光场背景 `DeepOceanBackdrop`、平静 Apple Native HIG 卡片、原生 `.glassEffect()` / `.glassProminent`、悬浮保存条、`DeepOceanSheetContainer` 与 `DeepQRCodeGenerator` |
 | [`KeychainStore.swift`](./KeychainStore.swift) | 基于 `Security.framework`（`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`）托管服务端地址、配对令牌、`BRIDGE_APP_KEY` 与生物识别开关，并提供绑定 `serverBaseURL` 的 **AES-GCM 加密离线快照**（`completeFileProtection`，切换服务/退出登录即销毁） |
-| [`BiometricLock.swift`](./BiometricLock.swift) | 零依赖 `LocalAuthentication` 封装，自动识别 Face ID / Touch ID / Optic ID 及系统密码回退，用于后台 30 秒重锁与敏感写操作二次验证 |
-| [`LocalOllamaClient.swift`](./LocalOllamaClient.swift) | `@MainActor @Observable` 本机/局域网 Ollama 独立客户端：支持反向 DNS 与 Mac/Windows/远程主机自动识别、模型推荐、知识库 AI 离线构建与查重整理，绝不污染公开站云端配置 |
+| [`BiometricLock.swift`](./BiometricLock.swift) | 零依赖 `LocalAuthentication` 封装，自动识别 Face ID / Touch ID / Optic ID 及系统密码回退，用于锁屏后重锁与敏感写操作二次验证 |
+| [`LocalOllamaClient.swift`](./LocalOllamaClient.swift) | `@MainActor @Observable` 本机/局域网 Ollama 独立客户端：支持**绕过系统代理的并行子网扫描器**、反向 DNS 与 Mac/Windows/远程主机自动识别、模型推荐、知识库 AI 离线构建与全局 Ollama-first 透明回退 |
 
 ---
 

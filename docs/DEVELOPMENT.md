@@ -49,7 +49,7 @@
 - **阳光透彻的海洋玻璃态（Luminous Marine Glass）**：避免沉闷纯黑，使用 `rgba(4, 28, 48, ...)` 搭配冰蓝/暖金高光与 `backdrop-filter: blur(18-24px) saturate(135-155%)`。
 - **事件驱动、零空转高频动画**：所有 60/120fps 驱动（3 段 72/48 帧共享 Canvas 擦洗、水线折射、过渡跑道字幕显隐、深度表盘数字与进度条、3D 环幕物理旋转、音乐播放进度时钟）均通过 `useRef` + 事件订阅（静止时零空转 rAF）直接操作 DOM / Canvas，严格隔离 React 状态树。
 - **开箱即用与优雅降级（Graceful Degradation）**：
-  - **AI 5-Tier 安全与混合记忆响应漏斗**：Tier 0 反混淆内容安全护盾（0 Token）→ Tier 1 本地 47 条知识库直出（0 Token）→ Tier 2 Redis 语义 Q&A 缓存（2-gram Dice+Overlap，0 Token，热点自动扩写同义词）→ Tier 3 云端大模型 + Top-4 RAG 注入 → Tier 4 内置规则兜底引擎；
+  - **AI 5-Tier 安全与混合记忆响应漏斗**：Tier 0 反混淆内容安全护盾（0 Token）→ Tier 1 本地 55 条知识库直出（`0.76` 精度阈值，0 Token）→ Tier 2 Redis 语义 Q&A 缓存（2-gram Dice+Overlap，含截断/未闭合代码块防污染与热点自动扩写，0 Token）→ Tier 3 云端大模型 + Top-4 RAG 注入（`llm-payload.ts` 思考模型 Token 保护与 `Connection: close` 重试）→ Tier 4 内置规则兜底引擎；
   - **视觉资源分阶段懒加载**：仅首屏破浪序列（`dive-frames`）在挂载时立即解码，中层鱼群（`descent-frames`）与深海鲸鱼（`abyss-frames`）在访客接近时按序提前预加载，兼顾首屏秒开与全程 0.0px 无缝衔接；
   - **三模存储自动降级**：**PostgreSQL (`DATABASE_URL`) → Upstash Redis → 本地 `.local-bridge-store.json`（互斥锁 + 临时文件原子写）**逐级无缝回退；
   - **企业级可靠性基线**：20 分钟级站点健康巡检与 09:00 每日简报、30 天软删除回收站、结构化审计日志与 11 类操作一键还原、每周日自动脱敏全量备份；
@@ -65,7 +65,8 @@
 | 类别 | 包名 | 版本 | 在项目中的实际职责 |
 | :--- | :--- | :--- | :--- |
 | **框架与运行时** | `next` | `^16.4.6` | App Router、Route Handlers、`src/proxy.ts` 隐身门禁、`"use cache"` 缓存组件、`after()` 后台任务、Turbopack |
-| **数据库与 ORM** | `drizzle-orm` + `pg` + `drizzle-kit` | `^0.45.4` / `^8.23.1` / `^0.31.11` | PostgreSQL 7 表强类型 Schema、连接池、首次启动幂等建表与 Redis 自动迁移 |
+| **数据库与 ORM** | `drizzle-orm` + `pg` + `drizzle-kit` | `^0.45.4` / `^8.23.1` / `^0.31.11` | PostgreSQL 9 表强类型 Schema、连接池、首次启动幂等建表与 Redis 自动迁移 |
+| **双通道发信** | `nodemailer` + Resend REST | `^11.1.0` | 个人邮箱 SMTP（Gmail/QQ/163，附 SSRF 防护）+ Resend 双通道站内回信、OTP 与运维告警 |
 | **定时调度** | `@vercel/schedules` | `^0.0.3` | 结合 `vercel.json` 驱动每日凌晨知识库整理/备份/清理，以及每 20 分钟健康巡检 |
 | **UI 框架** | `react` / `react-dom` | `^19.3.0` | React 19 渲染引擎、`createPortal`、`useSyncExternalStore` 跨端快照订阅 |
 | **语言** | `typescript` | `^5` | 严格模式（`strict: true`），全链路类型安全（含前后端共享契约） |
@@ -75,7 +76,7 @@
 | **弹簧动效** | `motion` (`motion/react`) | `^14.14.0` | 物理弹簧动效、交互微反馈与平滑过渡 |
 | **WebGL2 液态玻璃** | `@ui-sdk/core` + `@ui-sdk/react` | `0.1.0-beta.13` | 底层 WebGL2 光学折射引擎，驱动 `src/components/liquid-glass/` 与 `SlideCommit` / 后台液态玻璃控件 |
 | **图标库** | `lucide-react` | `^1.86.0` | 全站及后台 UI 线性图标 |
-| **测试与质量** | `vitest` + `@vitest/coverage-v8` + `@playwright/test` + `eslint` | `^3.2.7` / `^1.65.2` / `^9` | 94 条 Vitest 单测/集成测试（13 套件）、Playwright 冒烟测试、ESLint 9 Flat Config |
+| **测试与质量** | `vitest` + `@vitest/coverage-v8` + `@playwright/test` + `eslint` | `^3.2.7` / `^1.65.2` / `^9` | 134 条 Vitest 单测/集成测试（20 套件）、Playwright 3 套件 / 8 流程 E2E、ESLint 9 Flat Config |
 | **原生客户端** | Swift 6 (`SwiftUI` / `Swift Charts` / `Keychain` / `LocalAuthentication` / `MenuBarExtra`) | Xcode 26/27 | `apps/apple-native/` 为唯一主力跨端 iOS/macOS 原生控制台；`apps/deep-bridge/`（Tauri v2）已冻结归档 |
 
 > **工程质量脚本**：`package.json` 提供 `lint`、`typecheck`（`next typegen && tsc --noEmit`，确保干净 CI 环境下 `LayoutProps` 等生成类型可解析）、`test`、`test:coverage`、`test:e2e`、`check:all`（串联 `lint && typecheck && test && build`）及 `db:migrate-legacy`（手动执行 Redis → Postgres 迁移）。
@@ -182,13 +183,16 @@ portfolio/
 │           └── src/lib.rs             # 13 个 Rust 原生命令、Ollama 代理、4 端更新与零残留清理
 ├── drizzle/
 │   ├── 0000_init.sql                  # PostgreSQL 初始 DDL 迁移脚本
-│   └── 0001_p0_reliability.sql        # P0 可靠性增强 DDL（软删除列、版本表、索引）
+│   ├── 0001_p0_reliability.sql        # P0 可靠性增强 DDL（软删除列、版本表、索引）
+│   └── 0002_golden_upgrade.sql        # 站内回信表（message_replies）与匿名日统计表（site_analytics_daily）
 ├── scripts/
+│   ├── check-blueprint-privacy.ts     # 公开文档/蓝图/测试隐私与脱敏自动扫描
+│   ├── upload-media-s3.ts             # R2 / S3 海洋媒体资产外置上传工具
 │   └── migrate-to-postgres.ts         # 手动执行 Redis/本地 Store → PostgreSQL 迁移脚本
 ├── tests/
-│   ├── unit/                          # 7 个单元测试套件（Crypto/TOTP、KB/审核、Chat 指令、IP/限流、P0/P1/P2）
-│   ├── integration/                   # 3 个集成测试套件（Chat API、Contact/Auth/RBAC、并发存储分页）
-│   └── e2e/smoke.spec.ts              # Playwright 端到端冒烟测试
+│   ├── unit/                          # 13 个单元测试套件（Crypto/TOTP、KB/审核、LLM 负载、Proxy 门禁、安全存储等）
+│   ├── integration/                   # 7 个集成测试套件（Chat/Contact/Auth/RBAC/高危安全 API/业务与定时任务/并发分页）
+│   └── e2e/                           # Playwright 3 套件 / 8 流程（smoke、admin-console、ocean-motion-guard）
 ├── docs/
 │   └── DEVELOPMENT.md                 # 本文档：完整全栈开发技术文档
 ├── public/
@@ -217,10 +221,11 @@ portfolio/
 │       └── raw/                       # 原始未切帧视频母带（24 MB，建议生产部署前排除）
 ├── src/
 │   ├── data/
-│   │   └── knowledge-base.json        # AI 数字分身默认知识库（47 条 / 11 大分类，含多变体回复）
+│   │   └── knowledge-base.json        # AI 数字分身默认知识库（55 条 / 12 类，含多变体回复）
 │   ├── lib/
 │   │   ├── site-content.ts            # 全站 CMS 数据模型、DEFAULT_SITE_CONTENT 与 deepMerge
 │   │   ├── knowledge.ts               # 知识库检索、IDF/BM25-lite 评分、5 大防劫持护栏、规范分类排序与缓存匹配
+│   │   ├── ai-models.ts               # 对话模型过滤（剔除音频/图像/视频/ASR/embedding）与主流模型排序
 │   │   ├── chatCommands.ts            # 0-Token Ocean Copilot 自然语言指令与 / 斜杠命令解析引擎
 │   │   ├── moderation.ts              # Tier-0 内容安全审核、多通道反混淆归一化与 11 类分级护盾
 │   │   ├── kb-ai-prompts.ts           # AI 知识构建、同义词扩展与缓存精炼 Prompt 模板及 JSON 解析
@@ -232,10 +237,10 @@ portfolio/
 │   │   ├── lrc.ts                     # LRC 歌词解析器（裁剪对齐、双语合并、二分查找）
 │   │   ├── sound.ts                   # OceanSoundEngine（Web Audio 粉红噪声浪声 + UI 合成音效）
 │   │   ├── utils.ts                   # cn() 样式合并工具
-│   │   ├── client/                    # 仅浏览器/Tauri 客户端模块
-│   │   │   ├── bridge-native.ts       # Tauri 运行时探测、memoized 快照、3 档导出、4 端更新与角标桥接
+│   │   ├── client/                    # 仅浏览器客户端工具模块
 │   │   │   ├── csv-export.ts          # UTF-8 BOM + RFC 4180 公式/换行安全 CSV 导出工具
-│   │   │   └── ollama-admin.ts        # 本机 Ollama 自动探测、严格路由与 Rust 代理适配
+│   │   │   ├── format-date.ts         # 统一日期格式化工具
+│   │   │   └── web-export.ts          # 浏览器文件导出与系统分享工具
 │   │   └── server/                    # 仅服务端运行模块 (Node.js runtime)
 │   │       ├── db/                    # PostgreSQL + Drizzle ORM 基础设施
 │   │       │   ├── schema.ts          # 9 张核心表，详见 10.5
@@ -243,15 +248,21 @@ portfolio/
 │   │       │   └── auto-migrate.ts    # 首次启用 Postgres 时从 Redis 幂等自动迁移历史数据
 │   │       ├── storage/               # 模块化仓储层（PostgreSQL / Redis / 本地 JSON 三模适配）
 │   │       │   ├── types.ts           # 统一存储类型、STORAGE_KEYS 与 DEFAULT_SYSTEM_PROMPT
-│   │       │   ├── kv-client.ts       #三模 KV 读写、Redis Pipeline 与本地 AsyncMutex 原子写
+│   │       │   ├── kv-client.ts       # 三模 KV 读写、Redis Pipeline 与本地 AsyncMutex 原子写
 │   │       │   ├── config-repo.ts     # CMS 覆盖/草稿/20 版历史、AI/Ops 配置读写
 │   │       │   ├── messages-repo.ts   # 留言 Hash+ZSET 原子存储、分页检索、统计计数器
+│   │       │   ├── replies-repo.ts    # 站内邮件回信历史存储（message_replies）
+│   │       │   ├── analytics-repo.ts  # 匿名海洋下潜与访问维度日统计（site_analytics_daily）
 │   │       │   ├── chat-repo.ts       # 对话日志 List 裁剪、Q&A 缓存匹配与统计累加
 │   │       │   ├── kb-repo.ts         # 知识库 CRUD、整理器状态与近 3 份快照存储
 │   │       │   ├── audit-repo.ts      # 审计日志追加、分页查询与单条读取
+│   │       │   ├── retention.ts       # PostgreSQL 超过 180 天聊天/审计日志定期清理策略
 │   │       │   └── trash-repo.ts      # 30 天软删除回收站（留言/KB/缓存统一恢复与彻底清理）
 │   │       ├── storage.ts             # 仓储层统一聚合导出入口
-│   │       ├── crypto.ts              # AES-256-GCM 密文盒、5 域 HMAC-SHA256 Token、常量时间比对
+│   │       ├── crypto.ts              # AES-256-GCM 密文盒、5 域 HMAC-SHA256 Token、生产 Fail-Closed
+│   │       ├── url-guard.ts           # 出站 URL SSRF 拦截与跨域名已存 API Key 防外泄校验
+│   │       ├── llm-payload.ts         # 思考模型 Token 保护、thinking 回退、Connection: close 重试与缓存防污染
+│   │       ├── notifier.ts & resend-config.ts # 个人 SMTP（nodemailer）+ Resend 双通道邮件与 Webhook 通知
 │   │       ├── totp.ts                # 零依赖 RFC 6238 TOTP 2FA（Base32/HMAC-SHA1/8 组恢复码）
 │   │       ├── auth.ts                # RBAC 双角色、12h/30d 分层会话、5 分钟 Step-Up Reauth
 │   │       ├── auth-store.ts          # 动态 scrypt 密码哈希、TOTP 密钥、sessionVersion、OTP 与恢复密钥
@@ -365,8 +376,7 @@ portfolio/
 │           ├── OpsTab.tsx             # 审核词库、双通道通知、审计卡片与备份下载（挂载于设置中心）
 │           ├── ConfirmDialog.tsx      # 深海玻璃风格应用内确认弹窗
 │           ├── WebAccessCard.tsx      # 网页隐身门禁开关与一次性浏览器设备授权链接管理
-│           ├── PasswordSecurityCard.tsx # 改密、TOTP 2FA 绑定、只读密码与找回通道配置
-│           └── AppUpdateCard.tsx      # 4 平台客户端版本检查、应用内更新与零残留缓存清理报告
+│           └── PasswordSecurityCard.tsx # 改密、TOTP 2FA 绑定、只读密码与个人 SMTP/Resend 找回通道配置
 ├── next.config.ts                     # Next.js 16 Cache Components、pg 外部包与 6 项安全响应头
 ├── vercel.json                        # Vercel Schedules 双定时任务（organize-kb + health-watch）
 ├── tsconfig.json                      # TypeScript 编译选项
@@ -636,7 +646,7 @@ flowchart TB
 
 ## 8. AI 数字分身五级漏斗、安全审核、知识库与自动整理引擎
 
-为了在提供真实大模型对话智能的同时实现**内容安全合规、防伪造上下文注入、极低 Token 消耗、毫秒级响应与严格隐私保护**，项目构建了一套完整的 **5-Tier 安全护盾与混合记忆响应漏斗 + 47 条本地知识库 + Redis 模糊匹配缓存（含热点自动同义词扩展）+ AI 构建/本地 Ollama/每日增量整理 + AI 成本估算引擎**。
+为了在提供真实大模型对话智能的同时实现**内容安全合规、防伪造上下文注入、极低 Token 消耗、毫秒级响应与严格隐私保护**，项目构建了一套完整的 **5-Tier 安全护盾与混合记忆响应漏斗 + 55 条本地知识库 + Redis 模糊匹配缓存（含截断防污染与热点自动同义词扩展）+ AI 构建/本机与局域网 Ollama/每日增量整理 + AI 成本估算引擎**。
 
 ### 8.1 5-Tier 安全护盾与混合记忆响应漏斗（`src/app/api/chat/route.ts`）
 
@@ -645,7 +655,7 @@ flowchart TD
     Q["访客提问 (POST /api/chat)"] --> Guard["getTrustedClientIp() + 分布式 Redis 限流\n+ verifyChatTurn() 签名历史校验 + 语言/追问检测"]
     Guard --> T0{"Tier 0: 内容安全与反混淆护盾\nmoderationEnabled && moderateContent()"}
     T0 -- "命中违规/注入/PII探测 (0 Token)" --> R0["返回分级安全拒答 (engine: moderation)\n高危累计 3 次触发 15 分钟 Redis 冷却 (HTTP 429)"]
-    T0 -- "安全放行" --> T1{"Tier 1: 本地知识库直出\nscore >= kbDirectThreshold (默认 0.72)\n且通过防劫持护栏"}
+    T0 -- "安全放行" --> T1{"Tier 1: 本地知识库直出\nscore >= kbDirectThreshold (默认 0.76)\n且通过防劫持护栏"}
     T1 -- "命中 (0 Token, <5ms)" --> R1["pickKnowledgeAnswer()\n附带 signChatTurn() 签名返回"]
     T1 -- "未命中" --> T2{"Tier 2: Redis Q&A 缓存\n!isFollowUp && sim >= 0.82\n(含 altQuestions 同义词匹配)"}
     T2 -- "命中 (0 Token, ~15ms)" --> R2["touchQaCacheHit() 返回签名缓存\n第 2 次命中时 after() 异步扩写同义问法"]
@@ -666,13 +676,14 @@ flowchart TD
   - **热缓存异步扩写（`autoExpandHotCache`）**：当某条缓存达到第 2 次命中（`hits >= 1`）、尚未生成 `altQuestions` 且后台开启自动扩写开关时，利用 Next.js `after()` 在响应返回后**非阻塞异步**调用 `expandCacheSynonyms()` 生成 6–8 条同语言同义问法并写回，提升后续同义问法模糊匹配命中率。
 - **Tier 3 — 云端大模型 + 本地知识库 RAG 注入（`engine: "cloud"`）**：
   - 从 `ragMatches` 中按相关度取最多 Top-4 条知识条目（总字符数上限 `2,600`），作为 `[Verified Personal Knowledge Base Facts]` 注入 System Prompt 尾部，严禁模型编造奖项或泄露隐私；
-  - 若为非追问的独立问题（`message.length >= 4 && reply.length >= 12`）且通过 `isLikelyModerationOrRefusalReply(reply)` 防污染检查（确保安全拒答文案不被缓存），异步通过 `upsertQaCache` 写入缓存。
+  - 由 `src/lib/server/llm-payload.ts` 统一构造上游请求：为思考型模型（DeepSeek Reasoner/Flash、Qwen3、Gemini 2.5/3 等）应用最小 `max_tokens` 下限防截断，优先下发 `thinking: { type: "disabled" }` 并在中转站返回 400/422 时自动剥离重试，同时附加 `Connection: close` 避免 Serverless 复用过期长连接引发的对端断连，并对瞬态网络/502–504 做短退避重试；
+  - 若为非追问的独立问题且同时通过 `isLikelyModerationOrRefusalReply(reply)` 与 `isCacheableCloudReply()`（拦截 `finish_reason=length/max_tokens`、流中断、过短存根、未闭合代码块与截断标点）双重防污染检查，异步通过 `upsertQaCache` 写入缓存。
 - **Tier 4 — 本地兜底引擎（`engine: "local-fallback"`）**：
   - 内置隐私探询兜底拦截 → 若 `topRagMatch.score >= 0.45` 直接返回对应知识库正文 → 按技术/项目/硬件/娱乐/联系关键词路由至结构化本地模板回复。
 
 ### 8.2 知识库语料体系与抽象提示词设计规范（`src/data/knowledge-base.json`）
-- **47 条精选知识（11 大分类）**：
-  - `日常寒暄` (8)、`个人故事` (6)、`AI工作流` (5)、`硬件项目` (4)、`开源工具` (4)、`装备与审美` (4)、`比赛与规划` (4)、`性格与生活` (4)、`社交与边界` (4)、`技术栈` (2)、`联系方式` (2)。
+- **55 条精选知识（12 类）**：
+  - 覆盖 `日常寒暄`、`个人故事`、`AI工作流`、`硬件项目`、`开源工具`、`技术栈`、`装备与审美`、`比赛与规划`、`硬件与比赛`、`性格与生活`、`社交与边界`、`联系方式`（含终端、海洋深度、Deep Bridge、蓝图仓、ESP32/RDK X5/STM32、黑客松与快捷回复条目），直出精度阈值平衡至 `0.76` 并补充口语化关键词。
 - **多变体回复与防重复彩蛋**：其中 8 条高频条目配置了 `variantsZh` / `variantsEn` 数组及 `repeatReplyZh` / `repeatReplyEn` 重复追问提示语。
 - **System Prompt 工程约束规范（`DEFAULT_SYSTEM_PROMPT`）**：
   - **第三人称数字分身视角约束**：严格限定模型以第三人称「站长 AI 分身」口吻与访客交流，禁止以第一人称直接扮演站长本人或越权作出承诺；
@@ -726,10 +737,9 @@ flowchart TD
 - **单条缓存同义词扩展（`ai-expand-cache`）**：为已缓存问答自动生成 6–8 条同语言地道问法写入 `altQuestions`。
 - **缓存精炼转正（`ai-promote`）**：将高价值访客问答提炼为规范双语知识条目草稿，经管理员微调后并入知识库。
 
-#### 2. 本机 Ollama 自动探测与严格双级路由（`src/lib/client/ollama-admin.ts`）
-- **自动探测与优先级推荐**：管理后台在浏览器挂载时自动探测本机 Ollama（默认 `http://127.0.0.1:11434`，支持通过 `localStorage["caelsen:admin:ollama-url"]` 自定义局域网地址）；按 `qwen2.5:14b` → `qwen2.5*` → `qwen3*` → `deepseek-r1:8b` → 通用开源模型顺序推荐默认模型。
-- **两级严格路由下拉菜单**：后台 AI 工具栏将引擎（本机 Ollama / 云端模型）与具体模型收拢为两级下拉菜单，选择本机模型即严格在客户端完成推理（0 云端费用），切换云端即走 `/api/admin/knowledge`，不存在静默越权回退。
-- **Tauri 混合内容穿透**：在 HTTPS 线上的 Deep Bridge 原生客户端中调用 `http://127.0.0.1:11434` 时，自动通过 `nativeOllamaFetch` 交由 Rust 后端 `proxy_ollama_request` 转发，彻底绕过浏览器混合内容与 CORS 限制。
+#### 2. 本机与局域网 Ollama 自动发现与隔离策略（`apps/apple-native/Sources/Core/LocalOllamaClient.swift`）
+- **云端与本地彻底隔离**：Web 端 `/admin` 仅管理线上云端 AI 服务商（7 项官方预设 + 多自定义配置档 + `ai-models.ts` 对话模型过滤排序），已移除历史 Web 侧 `ollama-admin.ts` 残留；本机/局域网 Ollama 能力完全收敛至主力 Apple Native 客户端中，绝不污染公开站配置。
+- **零配置局域网自动发现与 Ollama-first 透明回退**：Apple Native 内置绕过系统代理的并行子网扫描器与反向 DNS 平台识别（Mac / Windows / 局域网主机一键设备卡片），控制台知识库 AI 动作统一采用 Ollama-first 策略并在不可达时透明回退云端。
 
 #### 3. AI 知识库整理器与每日增量调度（`kb-organizer.ts` · `kb-organizer-service.ts` · `/api/schedules/organize-kb`）
 ```mermaid
@@ -848,7 +858,7 @@ flowchart LR
 
 ## 11. Deep Bridge 后台管理系统 (`/admin`)
 
-Web 后台切换标签与离开页面时检查未保存编辑。来信搜索下沉服务端，站内回复需配置 Resend 发信域名。每日整理任务清除 PostgreSQL 超过 180 天的聊天和审计日志。
+Web 后台切换标签与离开页面时检查未保存编辑。来信搜索下沉服务端，站内回信与系统告警支持**个人邮箱 SMTP（`nodemailer`，无需购买独立域名）与 Resend 双通道**自动切换（受 `url-guard.ts` SSRF 防护）。每日整理任务清除 PostgreSQL 超过 180 天的聊天和审计日志。
 
 `/admin` 配置了 `robots: { index: false, follow: false }` 与独立深海舰桥图标，采用 **Deep-Ocean Apple Weather iOS 27 单色深海美学 + WebGL2 45° 镜面高光 Liquid Glass** 视觉体系与精简 **5-Tab 控制台架构**（`overview` / `messages` / `knowledge` / `content` / `settings`）：
 - **企业级全局交互与外观基建（`AdminBridgeApp.tsx`）**：
@@ -882,7 +892,7 @@ Web 后台切换标签与离开页面时检查未保存编辑。来信搜索下�
      - **AI 引擎配置（`AiEngineTab`）**：**7 项官方云端预设**（OpenAI / Anthropic / Gemini / DeepSeek / MiniMax / 阿里云百炼 / 自定义，与本机 Ollama 彻底隔离）、按服务商独立加密密钥（`providerKeys`）、实时 `/models` 模型自动发现、**保存前连通性测试门禁（Test-Before-Save Gate）**、KB/RAG/缓存/热扩写开关、阈值滑块（55%~92%）与 System Prompt（受 5 分钟 Step-Up 二次验证保护）；
      - **安全审核与双通道推送（`OpsTab`）**：AI/留言审核独立开关、自定义拦截词表、GitHub Token、Webhook 6 平台与 Resend 邮件通知开关（`emailNotificationsEnabled`）；
      - **审计、备份与巡检**：`AuditLogCard`（审计日志分页、CSV 导出与 11 类操作一键撤销还原）、脱敏全量 JSON 备份下载（`/api/admin/backup`）、每周自动备份与站点健康巡检状态；
-     - **端安全与客户端**：`WebAccessCard`（Stealth 404 门禁与设备管理）、`PasswordSecurityCard`（改密、**TOTP 2FA 绑定/恢复码生成**、只读运维密码设置与找回通道配置）、`AppUpdateCard`（4 平台版本检查与零残留清理报告）。
+     - **端安全与邮件通道**：`WebAccessCard`（Stealth 404 门禁、两分钟一次性配对与设备吊销）、`PasswordSecurityCard`（改密、**TOTP 2FA 绑定/恢复码生成**、只读运维密码设置及个人 SMTP / Resend 双通道配置）。
 
 ---
 
@@ -905,7 +915,7 @@ Web 后台切换标签与离开页面时检查未保存编辑。来信搜索下�
   - 更新与清理：`get_cleanup_report`、`cleanup_update_cache`、`check_desktop_update`、`install_desktop_update`、`download_android_update`。
 - **WebView 注入脚本与导航白名单**：
   - `build_initialization_script` 向页面注入 `window.__DEEP_BRIDGE_APP__` 元数据、透明劫持指向本地 Ollama 的 `window.fetch`、拦截非 `/admin` 站外/主站链接交由系统浏览器打开，并在 macOS 兼容注入兜底返回启动台按钮；
-  - Web 前端 `src/lib/client/bridge-native.ts` 使用模块级 `cachedBridgeAppInfo` 缓存快照供 React 19 `useSyncExternalStore` 订阅，避免对象引用变化触发无限重渲染，并提供「原生保存 → 系统分享 `navigator.share` → 浏览器 Blob 下载」三档 JSON 导出策略。
+  - 历史阶段 Web 前端曾通过 `bridge-native.ts` 对接 Tauri 桥接；Phase 4 清理后已彻底移除 Web/API 侧 Tauri 残留，Web 导出由 `src/lib/client/web-export.ts` 独立负责。
 
 ### 12.3 私有仓库 4 平台无线更新与零残留清理体系
 - **零 PAT 泄漏的私有 Release 代理（`/api/admin/app-update`）**：服务端使用 `githubToken` 拉取 GitHub Latest Release，生成带 `feedToken` 的代理链接，客户端请求下载时服务端向 GitHub API 发起不跟随重定向请求，将返回的 **预签名 S3 临时下载地址** 以 `302` 返回客户端直连拉取。
@@ -923,20 +933,16 @@ Web 后台切换标签与离开页面时检查未保存编辑。来信搜索下�
   4. `build-ios`（`macos-latest`）：写入临时 `.bridge-app-key` 并执行 `tauri ios build --no-sign --archive-only`，验证二进制内嵌后打包 `Deep-Bridge-iOS-unsigned.ipa`。
 - 聚合 `release` Job 自动计算各端安装包 SHA-256 与文件大小，生成 `latest.json` 与 `altstore-source.json` 并发布至 GitHub Release。
 
-### 12.5 Apple Native 原生 SwiftUI 客户端（`apps/apple-native/` · iOS 26/27 & macOS 26/27）
-主力控制台基于 Swift 6 和 SwiftUI，最低系统为 iOS 18 / macOS 15。详见 [原生端操作与验证](../blueprints/apple-native/README.md)。
-- **配对与缓存** — 两分钟一次性配对码换取可吊销设备令牌。启用生物锁后先解锁再拉取 bootstrap，后台满 30 秒后重锁。网络不可达时可读取与服务器绑定的 AES-GCM 快照，退出登录清除缓存。
-- **接口** — 兼容两种二次验证字段，区分门禁与业务 404，支持来信与审计分页、回信及漏斗概览。
-- **真·系统级 Liquid Glass 与深海单色视觉（`DeepOceanTheme.swift` + `RootShellView.swift`）**：
-  - 在 iOS 26/27 & macOS 26/27 SDK 下直接调用系统原生 `.glassEffect()` 与 `GlassEffectContainer`，搭配 iPhone 底部悬浮液态玻璃 `TabView`（滚动自动收起）、macOS 透明侧栏 `NavigationSplitView` 以及原生 **Swift Charts** 7 日 AI 对话与省流柱状图；
-  - 统一深海表单卡片（Deep-Ocean Form Cards）与 Apple Weather 风格单色克制排版。
-- **原生安全、钥匙串与生物识别（`KeychainStore.swift` + `BiometricLock.swift` + `BridgeAPIClient.swift`）**：
-  - `BRIDGE_APP_KEY` 与服务端地址安全存储于 **Apple Keychain**（`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`），自动附带 `x-bridge-app-key` 穿透网页 Stealth 404 门禁；
-  - 集成 **Face ID / Touch ID / Optic ID**（`LocalAuthentication`）快速解锁与敏感变更二次验证（Step-Up Reauth）；由 `BridgeAPIClient` 统一处理 `401/404/428`。
-- **本机 Ollama 独立隔离客户端（`LocalOllamaClient.swift`）**：
-  - 独立管理本机/局域网 Ollama 探测、模型推荐与仅用于知识库运维的离线推理，与线上公开站的云端 AI 配置彻底隔离，绝不影响 Vercel 公开访客对话。
-- **五个业务模块**
-  - `OverviewView`（KPI + Swift Charts）、`MessagesView`（收件箱批量/AI 日志）、`KnowledgeView` + `KnowledgeAiSheets`（规范分类排序 + 5 分钟最近编辑置顶 + 3-Tab AI 整理器 + Deep-Link 聚焦）、`ContentCmsView`（双语分区 CMS + 历史回滚与草稿预览）、`SettingsView` + `AuditBackupView` + `PasswordSecurityView` + `TrashSheetView`（含 7 项官方云端预设、按服务商独立密钥、模型自动发现与测试门禁）。
+### 12.5 Apple Native 原生 SwiftUI 客户端（`apps/apple-native/` · iOS 18+ / macOS 15+，26/27 原生玻璃）
+主力控制台基于 Swift 6 和 SwiftUI（20 个 Swift 源文件 / ~17.4K 行，含 13 项 `DeepBridgeTests` 契约单测），最低系统为 iOS 18 / macOS 15。详见 [原生端操作与验证](../blueprints/apple-native/README.md)。
+- **配对、锁屏生物识别与加密快照** — 两分钟一次性扫码配对码换取可吊销设备令牌。启用生物锁后先解锁再拉取 bootstrap，且仅在系统锁屏后触发重新锁定（避免日常切换 App 误弹）。网络不可达时可读取绑定 `serverBaseURL` 的 AES-GCM 离线快照，退出登录即清除缓存；支持前台/切 Tab/60s 智能静默自动同步。
+- **3 级 Apple HIG 设置层级与原生交互（`DeepOceanTheme.swift` + `SettingsView.swift`）**：
+  - 在 iOS 26/27 & macOS 26/27 SDK 下直接调用系统原生 `.glassEffect()`、单层 `.glassProminent` 顶部保存按钮、悬浮 Liquid Glass 保存条（支持 `⌘S` 与未保存编辑拦截）、iPhone 底部悬浮液态玻璃 `TabView`、macOS 透明侧栏 `NavigationSplitView` 与 `MenuBarExtra` 菜单栏常驻；
+  - 设置中心按 3 级 Apple System Settings 层级重构，统一平静 Apple Native HIG 排版、原生 Apple/Win11 设备图标、统一系统红滑动删除确认弹窗与 **Swift Charts** 7 日 AI 对话/省流柱状图。
+- **零配置局域网 Ollama 自动发现（`LocalOllamaClient.swift`）**：
+  - 内置绕过系统代理的并行子网扫描器、反向 DNS 主机识别与一键连接设备卡片，控制台所有知识库 AI 任务默认走 Ollama-first 防呆策略并在离线时透明回退云端，与线上公开站云端 AI 配置彻底物理隔离。
+- **五个业务模块与 Apple Mail 直回**
+  - `OverviewView`（KPI + Swift Charts + 14 日访客盲区雷达）、`MessagesView`（Apple Mail 风格站内直回 UI + 收件箱批量/分页/AI 日志）、`KnowledgeView` + `KnowledgeAiSheets`（规范分类排序 + 5 分钟最近编辑置顶 + 3-Tab AI 整理器 + Deep-Link 聚焦）、`ContentCmsView`（双语分区 CMS + 历史回滚与草稿预览）、`SettingsView` + `AuditBackupView` + `PasswordSecurityView` + `TrashSheetView`（含 7 项官方云端预设、多自定义 AI 配置档、个人 SMTP/Resend 双通道与备份 Dry-Run/恢复）。
 
 ---
 
@@ -980,17 +986,12 @@ Web 后台切换标签与离开页面时检查未保存编辑。来信搜索下�
   - **每日简报**：每天 `09:00 (Asia/Shanghai)` 自动汇总近 24 小时对话次数、知识库/缓存省流命中率、新增与未读留言数及存储异常次数，推送不超过 3 行的精简简报。
 
 ### 14.4 自动化测试金字塔与 Web CI 门禁（`tests/` · `.github/workflows/web-ci.yml`）
-- **Vitest 单元测试与集成测试（11 个套件，79 条用例全量覆盖）**：
-  - `tests/unit/crypto-totp.test.ts`：AES-256-GCM 加解密、5 域 HMAC 令牌、RFC 6238 TOTP 与恢复码校验；
-  - `tests/unit/knowledge-moderation.test.ts`：Tier-0 反混淆归一化、11 类护盾、KB 检索评分与防劫持护栏；
-  - `tests/unit/chat-commands.test.ts`：0-Token Ocean Copilot 中英文自然语言指令、`/` 斜杠命令解析与长问题防误触护栏；
-  - `tests/unit/client-ip-ratelimit.test.ts`：可信平台头 IP 提取、本地与降级限流窗口、高危冷却；
-  - `tests/unit/p0-reliability.test.ts` / `p1-efficiency-security.test.ts` / `p2-observability-backup.test.ts`：巡检状态机、版本预览、审计回滚、回收站、Step-Up 428、CSV 公式转义、AI 成本估算与每周备份；
-  - `tests/integration/api-chat.test.ts`、`api-contact-auth-rbac.test.ts`、`storage-concurrency.test.ts`：API 签名轮次校验、RBAC 权限拒绝、高并发追加写不丢失与分页校验。
-  - `tests/unit/golden-upgrade.test.ts` 覆盖数据库配置、签名 SSE、设备与知识库并发写、分布式限流、回信、统计和备份预检。邮件发送与 Redis 限流在测试中模拟。
-- **Playwright** — 先运行 `npm run build`，再运行 `npm run test:e2e`。默认启动 127.0.0.1 的 11622 端口并使用临时存储，验证首页与 SEO、语言与简历、签名对话及刷新恢复、匿名统计、普通与隐身 404。
-- **Web CI** — 依次运行脱敏校验、生产依赖审计、ESLint、`next typegen && tsc --noEmit`、Vitest、生产构建和 Chromium E2E。覆盖率单独运行 `npm run test:coverage`。
-- **Apple CI** — 在 macOS 上运行 `xcodebuild build test`。独立的 `DeepBridgeTests` 覆盖错误分类、解码、Ollama JSON 提取和服务器地址规范化。
+- **Vitest 单元测试与集成测试（20 个套件：13 unit + 7 integration，134 条用例全量覆盖）**：
+  - **基础安全与核心算法（Unit）**：`crypto-totp`、`knowledge-moderation`、`chat-commands`、`client-ip-ratelimit`、`llm-payload`（思考模型 Token 保护与缓存防污染）、`proxy-gate`（Stealth 404 门禁）、`batch1-storage-security`、`security-hardening-p5`、`ai-custom-providers-and-logs`、`golden-upgrade`、`p0-reliability`、`p1-efficiency-security`、`p2-observability-backup`；
+  - **接口与并发集成（Integration）**：`api-chat`、`api-contact-auth-rbac`、`api-security-p5`、`batch1-security-apis`、`batch2-business-and-schedules`、`batch2-readonly-rbac-matrix`（全接口只读角色 403 矩阵）与 `storage-concurrency`（高并发写不丢失与分页）。
+- **Playwright（3 套件 / 8 条 E2E 流程）** — 先运行 `npm run build`，再运行 `npm run test:e2e`。默认启动 `127.0.0.1:11622` 独立临时存储实例，覆盖 `smoke.spec.ts`（首页、SEO、语言、简历、签名对话及刷新恢复、统计、404）、`admin-console.spec.ts`（后台全流程）与 `ocean-motion-guard.spec.ts`（官网核心动效守护）。
+- **Web CI** — 依次运行脱敏校验、生产依赖审计、ESLint、`next typegen && tsc --noEmit`、Vitest（20 套件 / 134 用例）、生产构建和 Chromium E2E。覆盖率单独运行 `npm run test:coverage`。
+- **Apple CI** — 在 macOS 上运行 `xcodebuild build test`。独立的 `DeepBridgeTests.swift`（13 项契约单测 / 828 行）覆盖错误分类、解码、Ollama JSON 提取、局域网主机识别、服务器地址规范化与跨端接口契约。
 - **归档客户端** — `cargo test --locked --manifest-path apps/deep-bridge/src-tauri/Cargo.toml`，依赖真实 Ollama 的测试默认忽略。
 
 ---
@@ -1004,13 +1005,13 @@ Web 后台切换标签与离开页面时检查未保存编辑。来信搜索下�
 | `ADMIN_PASSWORD` | **生产必填** | `/admin` `owner` 初始登录密码（未初始化动态密码时生效）；本地开发启用内置占位凭据，生产环境未配置将拒绝登录 |
 | `ADMIN_READONLY_PASSWORD` | 可选 | 只读运维角色（`readonly`）初始密码，也可在后台安全中心动态设置与清除 |
 | `ADMIN_SESSION_SECRET` | **建议生产配置** | 32+ 位随机高熵字符串，用于签发 Session/Reauth/ChatTurn/Preview 令牌及派生 AES-256-GCM 密钥 |
-| `DATABASE_URL` | **生产强烈推荐** | PostgreSQL 连接串（Neon / Supabase 等）；配置后自动启用 Drizzle ORM 7 表存储并幂等迁移 Redis 历史数据 |
+| `DATABASE_URL` | **生产强烈推荐** | PostgreSQL 连接串（Neon / Supabase 等）；配置后自动启用 Drizzle ORM 9 表存储并幂等迁移 Redis 历史数据 |
 | `UPSTASH_REDIS_REST_URL` / `TOKEN` | **生产推荐** | Upstash Redis REST 凭据（兼容 `KV_REST_API_*`）；支持分布式限流并作为无 Postgres 时的次级存储 |
 | `PORTFOLIO_LOCAL_STORE_PATH` | 可选 | 本地 JSON 持久化文件路径覆盖（默认 `.local-bridge-store.json`，集成测试隔离专用） |
 | `BRIDGE_APP_KEY` | **启用隐身门禁必填** | Deep Bridge 4 端客户端专属通行密钥；配置后生产环境自动激活 Stealth 404 网页门禁 |
 | `BRIDGE_FORCE_GATE` | 可选 | 设为 `1` 时可在本地 `localhost` 调试阶段强制开启 Stealth 404 门禁 |
 | `ADMIN_RECOVERY_KEY` | 建议生产配置 | 客户端「忘记密码」紧急恢复密钥（生产环境未配置时禁用恢复密钥重置） |
-| `ADMIN_RECOVERY_EMAIL` / `RESEND_API_KEY` / `RESEND_FROM_EMAIL` | 可选 | 管理员收件邮箱与 Resend 邮件凭据（用于密码重置 OTP、高危告警、每日简报与周日全量备份附件） |
+| `ADMIN_RECOVERY_EMAIL` / `SMTP_*` / `RESEND_*` | 可选 | 管理员收件邮箱及个人 SMTP（`SMTP_HOST/PORT/SECURE/USER/PASS/FROM`，无需独立域名）或 Resend 凭据（用于密码重置 OTP、站内直接回信、高危告警、每日简报与周日全量备份附件） |
 | `GITHUB_TOKEN` | 可选 | GitHub PAT（也可在 `/admin` 加密配置；提升限额至 5,000 req/hr、解锁 GraphQL 热力图与私有 Release 更新代理） |
 | `LLM_API_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | 可选 | OpenAI 兼容接口地址（默认 DeepSeek）、API Key 与模型名（均可在 `/admin` 热切换） |
 | `CONTACT_WEBHOOK_URL` | 可选 | 留言与 OTP 通知 Webhook 地址（也可在 `/admin` 加密保存） |
@@ -1031,13 +1032,13 @@ npm run dev
 # 主站首页：http://localhost:10622
 # 后台舰桥：http://localhost:10622/admin
 
-# 3. 全量质量门禁（Lint + Typecheck + Vitest 59 用例 + Build）
+# 3. 全量质量门禁（Lint + Typecheck + Vitest 20 套件 / 134 用例 + Build）
 npm run check:all
-npm run test:e2e            # (可选) Playwright 冒烟测试
+npm run test:e2e            # (可选) Playwright 3 套件 / 8 流程冒烟测试
 
-# 4. 手动数据迁移与 Deep Bridge 原生客户端调试
-npm run db:migrate-legacy   # 手动将历史 Redis/本地数据迁移至 PostgreSQL
-npm run bridge:dev          # 启动 Deep Bridge 桌面客户端开发态
+# 4. 手动数据迁移与脱敏扫描
+npm run db:migrate-legacy              # 手动将历史 Redis/本地数据迁移至 PostgreSQL
+npx tsx scripts/check-blueprint-privacy.ts # 公开文档/测试隐私与脱敏扫描
 ```
 
 ### 15.3 Vercel 生产部署清单

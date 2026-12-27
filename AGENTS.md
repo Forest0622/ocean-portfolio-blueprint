@@ -9,8 +9,8 @@
 | 本地开发 | `npm run dev` | 隔离非默认端口（如 `10622`），无外部 DB 时自动降级本地 JSON 零配置启动 |
 | 静态检查 | `npm run lint` | ESLint 9 Flat Config 检查 |
 | 类型检查 | `npm run typecheck` | **Next.js 16 必须串联 `next typegen && tsc --noEmit`**，避免干净 CI 缺失 `LayoutProps` |
-| 单元与集成测试 | `npm test` | Vitest（13 套件 / 94 条用例）覆盖鉴权、SSRF、限流、检索、安全审核与并发存储 |
-| 端到端冒烟测试 | `npm run test:e2e` | 构建后启动独立本地服务，Playwright 在 Chromium 验证核心流程与门禁 |
+| 单元与集成测试 | `npm test` | Vitest（20 套件 / 134 条用例）覆盖鉴权、SSRF、LLM 负载保护、限流、检索、安全审核与并发存储 |
+| 端到端冒烟测试 | `npm run test:e2e` | 构建后启动独立本地服务，Playwright 在 Chromium 验证 3 套件 / 8 条核心流程与动效守护 |
 | 全量门禁 | `npm run check:all` | `lint && typecheck && test && build` 一键验收 |
 
 ## 2. 工程架构核心红线（可复用模式）
@@ -37,7 +37,7 @@
 | 蓝图总览与模块地图 | [`README.md`](./README.md) |
 | 全栈架构、28 个 API、DB 9 表、安全加固、AI 与原生客户端深度实现 | [`docs/DEVELOPMENT.md`](./docs/DEVELOPMENT.md) |
 | 视觉 Token、液态玻璃层级与响应式断点 | [`docs/DESIGN_SYSTEM.md`](./docs/DESIGN_SYSTEM.md) |
-| 6 项核心架构选型权衡（ADR） | [`docs/DECISIONS.md`](./docs/DECISIONS.md) |
+| 7 项核心架构选型权衡（ADR） | [`docs/DECISIONS.md`](./docs/DECISIONS.md) |
 | CMS / 知识库 Schema 与内容维护 SOP | [`docs/CONTENT_GUIDE.md`](./docs/CONTENT_GUIDE.md) |
 | 提示词工程模板与 AI 协同方法论 | [`prompts/`](./prompts) |
 | 非涉密前后端、主力 Apple Native 与归档 Tauri 客户端参考源码 | [`blueprints/`](./blueprints) |

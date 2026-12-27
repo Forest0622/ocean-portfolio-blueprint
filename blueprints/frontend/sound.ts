@@ -6,7 +6,6 @@ class OceanSoundEngine {
   private masterGain: GainNode | null = null;
   private ambientFilter: BiquadFilterNode | null = null;
   private ambientSource: AudioBufferSourceNode | null = null;
-  private lfoOsc: OscillatorNode | null = null;
   private lfoGain: GainNode | null = null;
   private currentDepth = 0;
 
@@ -124,7 +123,6 @@ class OceanSoundEngine {
     this.ambientSource = src;
     this.ambientFilter = filter;
     this.masterGain = master;
-    this.lfoOsc = lfo;
     this.lfoGain = lfoGain;
     this.setDepth(this.currentDepth);
   }

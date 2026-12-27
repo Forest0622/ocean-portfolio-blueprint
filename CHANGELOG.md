@@ -4,6 +4,19 @@
 
 ---
 
+## [2026-12-21 ~ 2026-12-27] — 双通道 SMTP、AI 推理稳定性加固、Apple Native HIG 重构与全栈测试矩阵（Batch 1–4）
+
+- **Apple Native SwiftUI 深度重构与零配置局域网发现**：
+  - 将设置中心重构为 3 级 Apple System Settings 层级并全面打磨平静 Apple Native HIG 视觉（原生 Apple/Win11 图标、顶部单层 `.glassProminent` 保存按钮、悬浮 Liquid Glass 保存条、`⌘S` 与未保存拦截、全量删除确认与显式系统红）；
+  - 新增**零配置局域网 Ollama 自动发现**（绕过系统代理的并行子网扫描器 + 一键设备卡片）与全局 Ollama-first 防呆和透明云端回退；
+  - 新增 Apple Mail 风格站内直接回信 UI、仅锁屏触发的 Touch ID/Face ID 重锁及前台/切 Tab/60s 智能静默自动同步。
+- **个人 SMTP + Resend 双通道邮件与 AI 推理加固**：
+  - 集成 `nodemailer` 支持 Gmail/QQ/163 等个人邮箱 SMTP（带 `url-guard.ts` SSRF 防护与自动优先切换），无需独立域名即可在后台直接回信访客与接收系统告警；
+  - 新增 `src/lib/server/llm-payload.ts`（思考模型 `max_tokens` 下限防截断、`thinking: { type: "disabled" }` 兼容回退、Serverless `Connection: close` 防断连重试与 QA 缓存截断/未闭合代码块拦截）与 `src/lib/ai-models.ts`（过滤音频/图像/视频/ASR/embedding 非对话模型并排序）；
+  - 知识库扩充至 **55 条 / 12 类**，平衡零新主题 FAQ 直出精度阈值至 `0.76` 并补充口语关键词。
+- **主站交互与内容打磨**：重构双胶囊长条形 `SlideCommit` 滑动提交栏与柔和阻尼错误 Toast（去除红光溢出），技术叙事围绕 **RDK X5 / STM32 / ESP32-S3**，并修复 React 19 `set-state-in-effect` Lint 错误。
+- **全栈测试矩阵扩张（Batch 1–4）**：补齐高危安全 API、业务链路/定时任务、`readonly` RBAC 矩阵、官网动效守护（`ocean-motion-guard.spec.ts`）、后台管理（`admin-console.spec.ts`）及 Apple Native 契约单测，Vitest 扩充至 **20 套件 / 134 条用例**、Playwright 达 **3 套件 / 8 流程**、Swift `DeepBridgeTests` 达 **13 项测试（828 行）**，并修复周日备份定时用例边界抖动。
+
 ## [2026-12-20] — 全项目 0→1 深度审计与五阶段企业级加固（Phase 1–5）
 
 - **Phase 1 · 安全与契约加固**：PostgreSQL 读取故障改为 Fail-Closed 抛出而非静默返回空值；新增出站 URL SSRF 防护与跨域名已存 API Key 防外泄校验；`/api/admin/device-pair` 改为 `POST` + HTTP `428` Step-Up；`/api/admin/web-access` 只读角色脱敏待领邀请码；`/api/github/readme` 校验隐藏与私有仓库；修复 `/api/admin/auth/password` 2FA 契约与设置只读口令时保留 Owner 会话，并补齐 Apple Native 2FA 与收件箱分页契约。
