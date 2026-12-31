@@ -320,7 +320,7 @@ function matchEntryKeywords(
 }
 
 const PERSONAL_OR_PROPRIETARY_RE =
-  /(caelsen|forest0622|ollalink|ocean-portfolio-blueprint|dev-field-guide|real-address-generator|typoraenhancer|screen-listen|你|他|你们|你的|他的|官网|个人网站|博主|作者|站长|\byou\b|\byour\b|\bhe\b|\bhis\b|\bhim\b|\bauthor\b|\bportfolio\b)/i;
+  /(caelsen|forest0622|ollalink|ocean-portfolio-blueprint|dev-field-guide|real-address-generator|typoraenhancer|你|他|你们|你的|他的|官网|个人网站|博主|作者|站长|\byou\b|\byour\b|\bhe\b|\bhis\b|\bhim\b|\bauthor\b|\bportfolio\b)/i;
 
 const GENERAL_CONCEPT_RE =
   /(什么是|啥是|是什么意思|怎么学|怎么做|怎么用|怎么买|怎么下载|怎么安装|多少钱|好玩吗|好玩的地方|值得买|原理是什么|介绍一下|是谁|哪年|what is|define |how to |how does |how much|who is )/i;
@@ -331,7 +331,6 @@ const PROPRIETARY_KEYWORDS = new Set([
   "dev-field-guide",
   "real-address-generator",
   "typoraenhancer",
-  "screen-listen-console",
   "forest0622",
   "caelsen",
 ]);

@@ -64,7 +64,7 @@
 ### 3.1 新增或调整开源作品展示（含 SVG 原理图）
 
 - [ ] **GitHub 侧配置**：在目标仓库补充 `description`、清晰 `README.md`，并打上 `featured` / `portfolio` / `showcase` 任一 Topic；如需无条件优先置顶，将其仓库名加入 `projects.defaultFeaturedNames`（需隐藏则加入 `projects.hiddenRepos`）。
-- [ ] **定制工程原理图（可选）**：打开 `src/components/ocean/projects/RepoSchematicSvg.tsx`，在 `RepoSchematicSvg` 函数中按 `lower.includes("<关键词>")` 新增分支（当前已内置 `ollalink`、`blueprint`、`screen-listen` 及默认通用开源项目回退图），保持单色/冰蓝 `viewBox="0 0 260 88"` 风格。
+- [ ] **定制工程原理图（可选）**：打开 `src/components/ocean/projects/RepoSchematicSvg.tsx`，在 `RepoSchematicSvg` 函数中按 `lower.includes("<关键词>")` 新增分支（当前已内置 `ollalink`、`blueprint`、`real-address` 及默认通用开源项目回退图），保持单色/冰蓝 `viewBox="0 0 260 88"` 风格。
 - [ ] **新增语言色点（可选）**：若新仓库主语言不在同文件 `LANGUAGE_DOTS` 映射表中，补充对应十六进制色值。
 - [ ] **验证**：确认 `/api/github` 返回最新列表，点击 3D 环幕居中卡片检查 README 抽屉排版正常。
 
